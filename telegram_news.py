@@ -1,10 +1,12 @@
 """Long-poll Telegram for private, on-demand news requests."""
 
+import argparse
 import fcntl
 import json
 import logging
 import os
 import time
+from threading import Thread
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
@@ -14,6 +16,7 @@ import requests
 import yaml
 
 import curator as c
+from scheduler import run_scheduler
 from coindesk import latest as latest_coindesk
 from subscribers import set_subscription, subscriber_ids
 from resets import is_reset, Reset
@@ -170,6 +173,9 @@ def handle_update(token, subscriptions, update):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--schedule", action="store_true", help="Also run the scheduled briefing and alert jobs")
+    args = parser.parse_args()
     c.load_dotenv(c.ROOT / ".env")
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     if not token:
@@ -185,6 +191,8 @@ def main():
         except BlockingIOError:
             raise SystemExit("The Telegram news worker is already running.") from None
         subscriber_ids(subscriptions)
+        if args.schedule:
+            Thread(target=run_scheduler, args=(c.ROOT,), daemon=True).start()
         offset = json.loads(state_path.read_text())["offset"] if state_path.exists() else 0
         while True:
             try:

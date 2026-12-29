@@ -255,3 +255,24 @@ The five-minute schedule works in either UTC or KST.
 ```cron
 */5 * * * * /absolute/path/daily-news-curator/.venv/bin/python /absolute/path/daily-news-curator/x_alerts.py >> /absolute/path/daily-news-curator/x-alerts.log 2>&1
 ```
+
+## Run everything with one systemd service
+
+Add `--schedule` to the existing Telegram worker's `ExecStart` line. That
+enables the 09:00 KST Telegram briefing, Tibo reset checks every four hours,
+and the X watchlist checks every five minutes. The alert jobs also check
+once at service startup. The service needs to be running at 09:00 KST
+for the scheduled briefing.
+
+Use `sudo systemctl edit telegram-news` and add a drop-in using the absolute
+path to your clone. The empty `ExecStart=` clears the earlier command.
+
+```ini
+[Service]
+ExecStart=
+ExecStart=/opt/daily-news-curator/.venv/bin/python /opt/daily-news-curator/telegram_news.py --schedule
+```
+
+Then run `sudo systemctl restart telegram-news` and check
+`sudo journalctl -u telegram-news -f`. If these jobs already have crontab
+entries, remove those entries to avoid scheduling each job twice.
