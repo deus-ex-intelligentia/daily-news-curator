@@ -276,3 +276,7 @@ ExecStart=/opt/daily-news-curator/.venv/bin/python /opt/daily-news-curator/teleg
 Then run `sudo systemctl restart telegram-news` and check
 `sudo journalctl -u telegram-news -f`. If these jobs already have crontab
 entries, remove those entries to avoid scheduling each job twice.
+
+With `--schedule`, set `BRIEFING_TIME_KST=07:00` in `.env` for a 07:00 KST
+briefing and restart `telegram-news`. The default is 09:00 KST. Alert intervals
+are independent of the briefing time.

@@ -16,7 +16,7 @@ import requests
 import yaml
 
 import curator as c
-from scheduler import run_scheduler
+from scheduler import briefing_time, run_scheduler
 from coindesk import latest as latest_coindesk
 from subscribers import set_subscription, subscriber_ids
 from resets import is_reset, Reset
@@ -180,6 +180,11 @@ def main():
     token = os.getenv("TELEGRAM_BOT_TOKEN")
     if not token:
         raise SystemExit("Set TELEGRAM_BOT_TOKEN in .env.")
+    if args.schedule:
+        try:
+            daily_time = briefing_time()
+        except ValueError as error:
+            raise SystemExit(str(error)) from None
     c.logging.basicConfig(level=c.logging.INFO)
     state_dir = c.ROOT / ".state"
     state_dir.mkdir(mode=0o700, exist_ok=True)
@@ -192,7 +197,8 @@ def main():
             raise SystemExit("The Telegram news worker is already running.") from None
         subscriber_ids(subscriptions)
         if args.schedule:
-            Thread(target=run_scheduler, args=(c.ROOT,), daemon=True).start()
+            LOG.info("Daily briefing scheduled at %s KST.", daily_time.strftime("%H:%M"))
+            Thread(target=run_scheduler, args=(c.ROOT, daily_time), daemon=True).start()
         offset = json.loads(state_path.read_text())["offset"] if state_path.exists() else 0
         while True:
             try:
