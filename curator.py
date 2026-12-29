@@ -27,7 +27,7 @@ from urllib3.util.retry import Retry
 from markets import market_briefing
 from resets import KST, PROFILE, recent_resets
 from subscribers import subscriber_ids
-from updates import GROUPS, briefing_updates
+from updates import briefing_updates
 
 ROOT = Path(__file__).resolve().parent
 LOG = logging.getLogger("curator")
@@ -225,9 +225,20 @@ def chunks(text: str, limit: int = 3800) -> list[str]:
 
 WEB_LINK = re.compile(r"https?://[^\s<>]+", re.I)
 BRIEFING_HEADINGS = {
-    "Daily briefing", "Markets", "Official releases", *GROUPS.values(),
-    "Tech news", "GeekNews", "Hacker News", "Reset announcements", "Market calendar",
+    "Daily briefing": "☀️",
+    "Markets": "📊",
+    "Official releases": "🏛️",
+    "Policymakers on X": "🎙️",
+    "Investors on X": "💬",
+    "Business leaders on X": "🏢",
+    "AI scientists on X": "🔬",
+    "Tech news": "💻",
+    "GeekNews": "📰",
+    "Hacker News": "🟠",
+    "Reset announcements": "🔔",
+    "Market calendar": "📅",
 }
+DAILY_MOVE = re.compile(r"(?:^| ·\s+)(?:1D|≈24h) ([+-]\d+(?:\.\d+)?)(%| bp)(?=\s+·|$)")
 
 
 def telegram_briefing_part(text: str) -> str:
@@ -248,8 +259,17 @@ def telegram_briefing_part(text: str) -> str:
                 valid = False
             if valid:
                 lines[index] = f'<a href="{escape(url, quote=True)}">{lines[index] or "Open source"}</a>'
-        elif block.partition(" · ")[0] in BRIEFING_HEADINGS and len(lines) == 1:
-            lines[0] = f"<b>{lines[0]}</b>"
+        elif len(lines) == 1:
+            icon = BRIEFING_HEADINGS.get(block.partition(" · ")[0])
+            if icon:
+                lines[0] = f"<b>{icon} {lines[0]}</b>"
+        elif len(lines) == 2 and lines[0].endswith(" KST"):
+            move = DAILY_MOVE.search(lines[1])
+            if move:
+                value = float(move[1])
+                up, down = ("▲", "▼") if move[2] == " bp" else ("🟢", "🔴")
+                icon = up if value > 0 else down if value < 0 else "⚪"
+                lines[0] = f"{icon} {lines[0]}"
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
 
@@ -431,7 +451,7 @@ def main() -> int:
                 state["messages"] = [f"Daily briefing · {now.date()} · KST\n{link}"]
             elif not args.check_calendar:
                 text = "\n\n".join(filter(None, (digest, reminders)))
-                state["messages"] = [telegram_briefing_part(part) for part in chunks(text)]
+                state["messages"] = [telegram_briefing_part(part) for part in chunks(text, limit=3600)]
                 state["parse_mode"] = "HTML"
             save_state(state_path, state)
         if legacy and state["chat_id"] != chat_id:

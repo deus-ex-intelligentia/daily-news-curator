@@ -6,14 +6,13 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from pathlib import Path
-from textwrap import shorten
 from urllib.parse import urljoin, urlsplit
 
 import requests
 import yaml
 from bs4 import BeautifulSoup
 
-from teapawt import KST, recent_posts
+from teapawt import KST, post_excerpt, recent_posts
 
 LOG = logging.getLogger("curator.updates")
 GROUPS = {
@@ -155,7 +154,7 @@ def briefing_updates(web, path: Path, now: datetime) -> tuple[str, bool]:
             if config["market_only"] and group != "ai_scientists":
                 posts = [post for post in posts if market_related(post.text)]
             for post in posts[-config["posts_per_account"]:]:
-                excerpt = shorten(post.text, width=280, placeholder="…")
+                excerpt = post_excerpt(post.text)
                 text = f"{name} · @{handle} · {post.published:%m-%d %H:%M} KST\n{excerpt}"
                 excerpts.append((post.published, text, f"https://x.com/{handle}/status/{post.post_id}"))
         section(title, excerpts)

@@ -16,7 +16,7 @@ import yaml
 import curator as c
 from subscribers import set_subscription, subscriber_ids
 from resets import is_reset, Reset
-from teapawt import recent_posts
+from teapawt import post_excerpt, recent_posts
 from updates import FEEDS, GROUPS, policy_updates, sources
 
 BUTTON = "Latest news"
@@ -59,7 +59,7 @@ def latest(web, key, now):
             matches = [Reset(p.post_id, p.published, p.text) for p in posts if is_reset(p.text)]
             return "\n\n".join(p.message() for p in reversed(matches[-LIMIT:]))
         return "\n\n".join(
-            f"{p.published:%Y-%m-%d %H:%M} KST\n{shorten(p.text, width=400, placeholder='…')}\n"
+            f"{p.published:%Y-%m-%d %H:%M} KST\n{post_excerpt(p.text)}\n"
             f"https://x.com/{handle}/status/{p.post_id}" for p in reversed(posts[-LIMIT:]))
     return "\n\n".join(
         "\n".join(filter(None, (story.title, story.summary, story.url))) for story in stories
@@ -79,7 +79,7 @@ def news_items(key, now):
     handle = "thsottiaux" if key == "reset" else key.partition(":")[2]
     posts = recent_posts(web.html(f"https://teapawt.org/{handle}"), handle, now,
                          window=None, include_replies=key == "reset")
-    return [(p.published, p.text, f"https://x.com/{handle}/status/{p.post_id}")
+    return [(p.published, post_excerpt(p.text), f"https://x.com/{handle}/status/{p.post_id}")
             for p in posts if key != "reset" or is_reset(p.text)]
 
 

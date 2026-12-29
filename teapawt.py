@@ -10,6 +10,11 @@ from bs4 import BeautifulSoup
 KST = ZoneInfo("Asia/Seoul")
 
 
+def post_excerpt(text: str) -> str:
+    words = text.split()
+    return " ".join(words[:30]) + ("…" if len(words) > 30 else "")
+
+
 @dataclass(frozen=True)
 class Post:
     post_id: str

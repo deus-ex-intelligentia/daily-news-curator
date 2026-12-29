@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from teapawt import KST, Post, recent_posts
+from teapawt import KST, Post, post_excerpt, recent_posts
 
 PROFILE = "https://teapawt.org/thsottiaux"
 PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -57,7 +57,7 @@ class Reset(Post):
     def message(self) -> str:
         lines = [f"Possible usage reset · @thsottiaux · {self.published:%Y-%m-%d %H:%M} KST"]
         lines.append(reset_timing(self.text, self.published))
-        lines.append(self.text if len(self.text) <= 1500 else self.text[:1499] + "…")
+        lines.append(post_excerpt(self.text))
         lines.append(f"https://x.com/thsottiaux/status/{self.post_id}")
         return "\n".join(lines)
 
