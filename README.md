@@ -280,3 +280,16 @@ entries, remove those entries to avoid scheduling each job twice.
 With `--schedule`, set `BRIEFING_TIME_KST=07:00` in `.env` for a 07:00 KST
 briefing and restart `telegram-news`. The default is 09:00 KST. Alert intervals
 are independent of the briefing time.
+
+## Industry indices on demand
+
+Send `/myid` in your private bot chat to find its chat ID. Add
+`INDUSTRY_INDEX_RECEIVER_CHAT_ID=your_numeric_id` to the server's `.env` and restart
+`telegram-news`. Send `/start` to refresh the keyboard. The **Industry indices**
+button and `/indices` return the same snapshot and are available only to that
+private chat.
+
+The snapshot shows 14 series with observation dates. It covers semiconductor
+equities and production, four Ornn GPU prices, six Ornn token prices, Henry Hub
+natural gas, and the New York Fed supply chain index. A failed feed is marked
+unavailable while other values can still appear.

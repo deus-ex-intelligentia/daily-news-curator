@@ -66,16 +66,17 @@ def sentence(text: str) -> str:
 
 
 class Web:
-    def __init__(self):
+    def __init__(self, *, retries=2, timeout=(10, 25)):
         self.session = requests.Session()
+        self.timeout = timeout
         self.session.headers["User-Agent"] = "DailyNewsCurator/1.0 (personal daily digest)"
         # Only GET requests are retried; retrying a Telegram POST can duplicate a send.
-        retry = Retry(total=2, backoff_factor=1, status_forcelist=[429, 500, 502, 503, 504],
+        retry = Retry(total=retries, backoff_factor=1, status_forcelist=[429, 500, 502, 503, 504],
                       allowed_methods=["GET"], respect_retry_after_header=False)
         self.session.mount("https://", HTTPAdapter(max_retries=retry))
 
     def get(self, url: str, **kwargs) -> requests.Response:
-        response = self.session.get(url, timeout=(10, 25), **kwargs)
+        response = self.session.get(url, timeout=self.timeout, **kwargs)
         response.raise_for_status()
         return response
 

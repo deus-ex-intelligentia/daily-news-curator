@@ -16,6 +16,7 @@ import requests
 import yaml
 
 import curator as c
+from industry_indices import industry_report
 from scheduler import briefing_time, run_scheduler
 from coindesk import latest as latest_coindesk
 from subscribers import set_subscription, subscriber_ids
@@ -24,6 +25,7 @@ from teapawt import post_excerpt, recent_posts
 from updates import FEEDS, GROUPS, policy_updates, sources
 
 BUTTON = "Latest news"
+INDUSTRY_BUTTON = "Industry indices"
 LIMIT = 5
 LOG = logging.getLogger("telegram_news")
 
@@ -157,8 +159,18 @@ def handle_update(token, subscriptions, update):
     command = text.split(maxsplit=1)[0] if text else ""
     if command == "/start":
         set_subscription(subscriptions, chat_id, True)
+        keyboard = [[{"text": BUTTON}]]
+        if chat_id == os.getenv("INDUSTRY_INDEX_RECEIVER_CHAT_ID"):
+            keyboard.append([{"text": INDUSTRY_BUTTON}])
         send("Subscribed to briefings and reset alerts. Tap Latest news for the five newest items. Send /stop to unsubscribe.", reply_markup={
-            "keyboard": [[{"text": BUTTON}]], "resize_keyboard": True, "is_persistent": True})
+            "keyboard": keyboard, "resize_keyboard": True, "is_persistent": True})
+    elif command == "/myid":
+        send(f"Your private chat ID is {chat_id}.")
+    elif text in (INDUSTRY_BUTTON, "/indices"):
+        if chat_id != os.getenv("INDUSTRY_INDEX_RECEIVER_CHAT_ID"):
+            send("Industry indices are available only to the bot owner.")
+            return
+        send(industry_report(lambda: c.Web(retries=0, timeout=(5, 10))))
     elif command == "/stop":
         set_subscription(subscriptions, chat_id, False)
         send("Unsubscribed from scheduled messages. You can still use Latest news. Send /start to resubscribe.")
