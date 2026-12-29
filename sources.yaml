@@ -19,7 +19,7 @@ business_leaders:
   elonmusk: Elon Musk
 ai_scientists:
   demishassabis: Demis Hassabis
-  poteto: poteto
-  trq212: trq212
+  poteto: lauren
+  trq212: Thariq
 # Official releases are collected separately from X, without a keyword filter on speeches.
 policy_feeds: [fed_speeches, fomc, treasury, ecb, boj]
