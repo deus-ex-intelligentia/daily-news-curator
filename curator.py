@@ -326,7 +326,9 @@ def telegram_briefing_part(text: str, *, compact: bool = False) -> str:
             name, price = quote.groups()
             lines[0] = f"{name}  <b>{round_large_quote(price)}</b>"
             move = DAILY_MOVE.search(lines[1])
-            if move:
+            if name == "US 10Y Treasury":
+                lines[0] = f"📜 {lines[0]}"
+            elif move:
                 value = float(move[1])
                 up, down = ("▲", "▼") if move[2] == " bp" else ("🟢", "🔴")
                 icon = up if value > 0 else down if value < 0 else "⚪"
@@ -401,7 +403,7 @@ def compact_briefing(text: str) -> str:
         sections.setdefault(section, []).append(telegram_briefing_part(block, compact=True))
 
     if fx_quotes:
-        sections.setdefault("Markets", []).append(" · ".join(
+        sections.setdefault("Markets", []).append("💵 " + " · ".join(
             fx_quotes[name] for name in ("USD/KRW", "JPY/KRW") if name in fx_quotes))
 
     releases = sections.pop("Official releases", [])
