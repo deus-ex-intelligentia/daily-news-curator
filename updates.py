@@ -116,7 +116,7 @@ def policy_updates(key: str, content: str, now: datetime, *,
     return updates
 
 
-def briefing_updates(web, path: Path, now: datetime) -> tuple[str, bool]:
+def briefing_updates(web, path: Path, now: datetime, *, x_limit: int | None = None) -> tuple[str, bool]:
     try:
         config = sources(path)
     except (OSError, ValueError, yaml.YAMLError):
@@ -143,6 +143,7 @@ def briefing_updates(web, path: Path, now: datetime) -> tuple[str, bool]:
         except ERRORS:
             failures.append(name)
     section("Official releases", releases)
+    grouped = {}
     for group, title in GROUPS.items():
         excerpts = []
         for handle, name in config[group].items():
@@ -157,6 +158,13 @@ def briefing_updates(web, path: Path, now: datetime) -> tuple[str, bool]:
                 excerpt = post_excerpt(post.text)
                 text = f"{name} · @{handle} · {post.published:%m-%d %H:%M} KST\n{excerpt}"
                 excerpts.append((post.published, text, f"https://x.com/{handle}/status/{post.post_id}"))
+        grouped[title] = excerpts
+    if x_limit is not None:
+        newest = sorted((item for items in grouped.values() for item in items), reverse=True)[:x_limit]
+        allowed = {url for _, _, url in newest}
+        grouped = {title: [item for item in items if item[2] in allowed]
+                   for title, items in grouped.items()}
+    for title, excerpts in grouped.items():
         section(title, excerpts)
     if failures:
         LOG.warning("Update sources unavailable: %s", ", ".join(failures))

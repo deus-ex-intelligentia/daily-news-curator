@@ -172,7 +172,7 @@ def build_digest(web: Web, now: datetime, limit: int) -> tuple[str, bool]:
     markets, failed = market_briefing(web, ROOT / "assets.yaml")
     if markets:
         sections.append(markets)
-    updates, updates_failed = briefing_updates(web, ROOT / "sources.yaml", now)
+    updates, updates_failed = briefing_updates(web, ROOT / "sources.yaml", now, x_limit=3)
     if updates:
         sections.append(updates)
     failed |= updates_failed
@@ -187,8 +187,8 @@ def build_digest(web: Web, now: datetime, limit: int) -> tuple[str, bool]:
         failed = True
     sections.append("Tech news · source excerpts in their original language")
     for name, fetch in [
-        ("Hacker News", lambda: (hackernews(web, limit), "")),
-        ("GeekNews", lambda: geeknews(web, limit)),
+        ("Hacker News", lambda: (hackernews(web, min(limit, 3)), "")),
+        ("GeekNews", lambda: geeknews(web, min(limit, 3))),
     ]:
         sections.append(name)
         try:
@@ -216,7 +216,7 @@ def build_digest(web: Web, now: datetime, limit: int) -> tuple[str, bool]:
     try:
         headlines, note = coindesk_headlines(web)
         sections.append(note)
-        sections.extend(f"{index}. {title}\n{url}" for index, (title, url) in enumerate(headlines, 1))
+        sections.extend(f"{index}. {title}\n{url}" for index, (title, url) in enumerate(headlines[:3], 1))
     except (requests.RequestException, ET.ParseError, ValueError, OverflowError):
         LOG.warning("CoinDesk feeds unavailable.")
         sections.append("Feed unavailable.")
@@ -342,20 +342,22 @@ def compact_briefing(text: str) -> str:
         block = "\n".join(lines)
         if len(lines) == 1 and len(block) > 220:
             block = block[:219] + "…"
-        if section in ("GeekNews", "Hacker News") and len(lines) > 1:
+        if section in ("GeekNews", "Hacker News", "CoinDesk") and len(lines) > 1:
             count = sum("<a " in item for item in sections.get(section, []))
-            if count >= 5:
+            if count >= 3:
                 omitted += 1
                 continue
         sections.setdefault(section, []).append(telegram_briefing_part(block, compact=True))
 
-    commentary = []
+    releases = sections.pop("Official releases", [])
+    x_posts = []
     for group in tuple(sections):
         if group in policy:
-            commentary.extend(sections.pop(group))
+            x_posts.extend(sections.pop(group))
+    commentary = releases[:3] + x_posts[:3]
     if commentary:
-        sections["Policy & X"] = commentary[:3]
-        omitted += max(0, len(commentary) - 3)
+        sections["Policy & X"] = commentary
+        omitted += len(releases) + len(x_posts) - len(commentary)
 
     priority = ("Daily briefing", "Reset announcements", "Market calendar", "Markets",
                 "Hacker News", "GeekNews", "Naver Blog", "CoinDesk", "Policy & X", "Tech news")

@@ -4,9 +4,9 @@ A cron-driven Python bot that sends a morning digest through Telegram.
 
 - **Markets** · prices, yields and changes for the watchlist in [assets.yaml](assets.yaml), with each quote's timestamp in KST.
 - **Official releases and commentary** · policy announcements, speeches and selected X posts from the last 24 hours, grouped by source. Edit [sources.yaml](sources.yaml) to change what is included.
-- **GeekNews:** top 5 front-page entries at collection time. If the front page blocks automated access, use the site's linked Atom feed and explicitly label the results as **latest posts**, not trending.
-- **Hacker News:** top 5 stories in the official API's `topstories` order at collection time.
-- **CoinDesk** · five headlines from its Most Read ranking when available. The labeled RSS fallback shows the five latest published stories. The on-demand Latest news button uses RSS timestamps for CoinDesk.
+- **GeekNews:** top 3 front-page entries at collection time. If the front page blocks automated access, use the site's linked Atom feed and explicitly label the results as **latest posts**, not trending.
+- **Hacker News:** top 3 stories in the official API's `topstories` order at collection time.
+- **CoinDesk** · three headlines from its Most Read ranking when available. The labeled RSS fallback shows the three latest published stories. The on-demand Latest news button uses RSS timestamps for CoinDesk.
 - **Naver Blog (ranto28)** · titles from `경제/주식/국제정세/사회` published on the previous KST calendar day, with links to the posts. The section appears when there are matching titles or the feed is unavailable.
 - **[Tibo Sottiaux](https://x.com/thsottiaux)** via [Teapawt](https://teapawt.org/thsottiaux) · possible usage-limit reset announcements from the past 24 hours, with the original X link and Korean time. This section only appears when there are matches or a collection error.
 - Each GeekNews and Hacker News entry includes a title, one sentence extracted from the source description or article text, and a link. Original languages are preserved. Summaries are extractive: no translation, paid AI service, or generated interpretation. If a page blocks access or provides no usable text, say the summary is unavailable.
@@ -33,7 +33,7 @@ chmod 600 .env
 1. In Telegram, open **@BotFather**, use `/newbot`, and put the resulting token in `.env` as `TELEGRAM_BOT_TOKEN`. Keep this token private.
 2. Open your new bot and send `/start`.
 3. Start the Telegram worker described below. Each person who sends `/start` in a private chat subscribes to the scheduled briefing and reset alerts.
-4. Optionally change `TOP_N` (default 5, range 1–30) for each trending source.
+4. Set `TOP_N` below 3 to show fewer GeekNews and Hacker News stories.
 
 Preview without sending or recording delivery state:
 
@@ -107,8 +107,7 @@ titles and market calendar reminders. Use the existing project user's crontab
 and the timezone that cron actually uses.
 
 The Telegram briefing uses one compact message. Market rows show the security
-name, bold price, and daily move. It includes up to five ranked headlines
-each from Hacker News and GeekNews, in that order, and up to three policy and X items combined.
+name, bold price, and daily move. It includes up to three ranked headlines each from Hacker News, GeekNews, and CoinDesk, in that order. It also includes up to three X posts across all accounts and up to three official releases.
 Reset notices and calendar reminders get priority when space is limited.
 
 | Cron timezone | Schedule |

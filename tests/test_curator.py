@@ -68,7 +68,7 @@ class DeliveryTests(unittest.TestCase):
             f"GeekNews\n\n{headlines}\n\nHacker News\n\n{headlines}"
         )
         self.assertIn("🟢 CRCL  <b>98.40 USD</b> · 1D +2.10%", result)
-        self.assertEqual(result.count("<a href="), 10)
+        self.assertEqual(result.count("<a href="), 6)
         self.assertLess(result.index("Hacker News"), result.index("GeekNews"))
         for absent in ("Long summary", "1W", "06:00", "Story 6"):
             self.assertNotIn(absent, result)
