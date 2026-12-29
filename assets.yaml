@@ -4,6 +4,8 @@ periods: [1D, 1W, YTD]
 assets:
   - {symbol: "^GSPC", name: S&P 500, unit: pts}
   - {symbol: AAPL, name: Apple}
+  - {symbol: CRCL, name: CRCL}
+  - {symbol: IREN, name: IREN}
   - {symbol: BTC-USD, name: Bitcoin}
   - {symbol: ETH-USD, name: Ethereum}
   - {symbol: "^TNX", name: US 10Y Treasury, type: yield}

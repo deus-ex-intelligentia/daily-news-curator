@@ -239,9 +239,10 @@ BRIEFING_HEADINGS = {
     "Market calendar": "📅",
 }
 DAILY_MOVE = re.compile(r"(?:^| ·\s+)(?:1D|≈24h) ([+-]\d+(?:\.\d+)?)(%| bp)(?=\s+·|$)")
+QUOTE_HEADING = re.compile(r"(.+)  (-?[\d,.]+[^\n]*?) · \d{4}-\d{2}-\d{2} \d{2}:\d{2} KST")
 
 
-def telegram_briefing_part(text: str) -> str:
+def telegram_briefing_part(text: str, *, compact: bool = False) -> str:
     """Render complete digest entries using Telegram's supported HTML tags."""
     blocks = []
     for block in text.split("\n\n"):
@@ -263,15 +264,90 @@ def telegram_briefing_part(text: str) -> str:
             icon = BRIEFING_HEADINGS.get(block.partition(" · ")[0])
             if icon:
                 lines[0] = f"<b>{icon} {lines[0]}</b>"
-        elif len(lines) == 2 and lines[0].endswith(" KST"):
+        elif len(lines) == 2 and (quote := QUOTE_HEADING.fullmatch(lines[0])):
+            name, price = quote.groups()
+            lines[0] = f"<b>{name}</b>  <b>{price}</b>"
             move = DAILY_MOVE.search(lines[1])
             if move:
                 value = float(move[1])
                 up, down = ("▲", "▼") if move[2] == " bp" else ("🟢", "🔴")
                 icon = up if value > 0 else down if value < 0 else "⚪"
                 lines[0] = f"{icon} {lines[0]}"
+            if compact:
+                lines = [lines[0] + (f" · {move[0].strip(' ·')}" if move else "")]
         blocks.append("\n".join(lines))
     return "\n\n".join(blocks)
+
+
+def compact_briefing(text: str) -> str:
+    """Keep the important sections and fit a single Telegram message."""
+    sections = {}
+    section = "Daily briefing"
+    policy = {"Official releases", "Policymakers on X", "Investors on X",
+              "Business leaders on X", "AI scientists on X"}
+    omitted = 0
+    for block in text.split("\n\n"):
+        if not block.strip():
+            continue
+        heading = block.partition(" · ")[0]
+        if "\n" not in block and heading in BRIEFING_HEADINGS:
+            section = heading
+            sections.setdefault(section, [])
+            if section == "Daily briefing":
+                sections[section].append(telegram_briefing_part(block))
+            continue
+        lines = block.splitlines()
+        if len(lines) > 1 and WEB_LINK.fullmatch(lines[-1]):
+            if section in ("GeekNews", "Hacker News"):
+                lines = [lines[0], lines[-1]]
+            elif section in policy and len(lines) >= 3:
+                label = lines[0].split(" · ")[0]
+                lines = [f"{label} · {lines[1]}", lines[-1]]
+            elif section == "Reset announcements":
+                lines = [*lines[:2], lines[-1]]
+            if len(lines[0]) > 220:
+                lines[0] = lines[0][:219] + "…"
+        block = "\n".join(lines)
+        if len(lines) == 1 and len(block) > 220:
+            block = block[:219] + "…"
+        if section in ("GeekNews", "Hacker News") and len(lines) > 1:
+            count = sum("<a " in item for item in sections.get(section, []))
+            if count >= 3:
+                omitted += 1
+                continue
+        sections.setdefault(section, []).append(telegram_briefing_part(block, compact=True))
+
+    commentary = []
+    for group in tuple(sections):
+        if group in policy:
+            commentary.extend(sections.pop(group))
+    if commentary:
+        sections["Policy & X"] = commentary[:3]
+        omitted += max(0, len(commentary) - 3)
+
+    priority = ("Daily briefing", "Reset announcements", "Market calendar", "Markets",
+                "Policy & X", "GeekNews", "Hacker News", "Tech news")
+    kept = {}
+    remaining = 3780
+    for name in priority:
+        heading = ("" if name == "Daily briefing" else "<b>🏛️ Policy &amp; X</b>"
+                   if name == "Policy & X" else telegram_briefing_part(name))
+        remaining -= len(heading.encode("utf-16-le")) // 2 + 4
+        for item in sections.get(name, []):
+            size = len(item.encode("utf-16-le")) // 2 + 2
+            if size <= remaining:
+                kept.setdefault(name, []).append(item)
+                remaining -= size
+            else:
+                omitted += 1
+        if heading and name in kept:
+            kept[name].insert(0, heading)
+    order = ("Daily briefing", "Markets", "Policy & X", "GeekNews", "Hacker News",
+             "Reset announcements", "Market calendar", "Tech news")
+    result = "\n\n".join("\n".join(kept[name]) for name in order if name in kept)
+    if omitted:
+        result += f"\n\n{omitted} more item(s) omitted."
+    return result
 
 
 class TelegramForbidden(RuntimeError):
@@ -452,7 +528,7 @@ def main() -> int:
                 text = "\n\n".join(filter(None, (digest, reminders)))
             if not preview_path.exists():
                 save_state(preview_path, {"briefing_text": text, "partial": failed})
-            messages = [telegram_briefing_part(part) for part in chunks(text, limit=3600)]
+            messages = [compact_briefing(text)]
             for recipient in recipients:
                 for message in messages:
                     if not legacy and recipient not in subscriber_ids(subscriptions):
@@ -483,7 +559,7 @@ def main() -> int:
             elif not args.check_calendar:
                 text = "\n\n".join(filter(None, (digest, reminders)))
                 state["briefing_text"] = text
-                state["messages"] = [telegram_briefing_part(part) for part in chunks(text, limit=3600)]
+                state["messages"] = [compact_briefing(text)]
                 state["parse_mode"] = "HTML"
             save_state(state_path, state)
         if legacy and state["chat_id"] != chat_id:

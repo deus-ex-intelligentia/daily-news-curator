@@ -101,6 +101,11 @@ Run the default job to send the full briefing as Telegram text, with clickable
 titles and market calendar reminders. Use the existing project user's crontab
 and the timezone that cron actually uses.
 
+The Telegram briefing uses one compact message. Market rows show the bold
+security name and price with the daily move. It includes up to three headlines
+each from GeekNews and Hacker News and up to three policy and X items combined.
+Reset notices and calendar reminders get priority when space is limited.
+
 | Cron timezone | Schedule |
 | --- | --- |
 | UTC | `0 0 * * *` |
