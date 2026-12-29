@@ -41,7 +41,7 @@ class MarketTests(unittest.TestCase):
         self.path.write_text("assets: [{symbol: AAPL}]")
         text, failed = m.market_briefing(self.web, self.path)
         self.assertFalse(failed)
-        self.assertIn("110.00 USD · 2026-01-13 06:03 KST", text)
+        self.assertIn("110 USD · 2026-01-13 06:03 KST", text)
         self.assertIn("1D +4.76%", text)
         self.assertIn("1W +10.00%", text)
         self.assertIn("YTD +25.00%", text)
@@ -89,7 +89,7 @@ class MarketTests(unittest.TestCase):
         text, failed = m.market_briefing(self.web, self.path)
         self.assertTrue(failed)
         self.assertEqual(text.count("quote unavailable"), 2)
-        self.assertIn("AAPL  110.00 USD", text)
+        self.assertIn("AAPL  110 USD", text)
 
     def test_invalid_config_is_reported_and_empty_watchlist_disables_fetches(self):
         for config in ["", "assets: [", "assets: [{symbol: ../path}]",

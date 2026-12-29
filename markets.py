@@ -25,7 +25,7 @@ class Asset:
     name: str
     unit: str = ""
     is_yield: bool = False
-    decimals: int = 2
+    decimals: int = 0
 
 
 def load_watchlist(path: Path) -> tuple[list[str], list[Asset]]:
@@ -47,7 +47,7 @@ def load_watchlist(path: Path) -> tuple[list[str], list[Asset]]:
         name = row.get("name", symbol)
         unit = row.get("unit", "")
         kind = row.get("type", "price")
-        digits = row.get("decimals", 3 if kind == "yield" else 2)
+        digits = row.get("decimals", 3 if kind == "yield" else 2 if symbol.endswith("=X") else 0)
         if (kind not in ("price", "yield") or type(digits) is not int or not 0 <= digits <= 10
                 or not isinstance(name, str) or not name.strip() or not isinstance(unit, str)
                 or not (name + unit).isprintable()):
