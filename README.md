@@ -90,6 +90,13 @@ The official section uses institutional websites and gives the original headline
 
 ## Daily Telegram briefing at 09:00 KST
 
+To test formatting changes on Telegram, run `sh scripts/run-daily.sh --resend`.
+Each invocation sends a test copy to all current subscribers, including anyone
+who already received today's briefing. It reapplies the current formatting to
+today's saved briefing text and leaves scheduled delivery progress intact.
+If no reusable text is saved, it fetches fresh data once. Further test sends
+that day reuse the same news.
+
 Run the default job to send the full briefing as Telegram text, with clickable
 titles and market calendar reminders. Use the existing project user's crontab
 and the timezone that cron actually uses.

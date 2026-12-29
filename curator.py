@@ -341,6 +341,7 @@ def main() -> int:
     mode.add_argument("--check-resets", action="store_true", help="Check only @thsottiaux reset alerts")
     mode.add_argument("--check-calendar", action="store_true", help="Check upcoming market events")
     mode.add_argument("--publish-html", action="store_true", help="Save the HTML briefing and send its link")
+    mode.add_argument("--resend", action="store_true", help="Send today's briefing again using current formatting")
     mode.add_argument("--chat-id", action="store_true", help="Read chat IDs after you message the bot")
     parser.add_argument("--date", type=date.fromisoformat, help="KST digest date, for dry runs only")
     args = parser.parse_args()
@@ -438,6 +439,36 @@ def main() -> int:
             return int(failed)
         prefix = f"{job}-" if job != "run" else ""
         state_path = state_dir / f"{prefix}{now.date().isoformat()}.json"
+        if args.resend:
+            saved = json.loads(state_path.read_text(encoding="utf-8")) if state_path.exists() else {}
+            preview_path = state_dir / f"resend-{now.date().isoformat()}.json"
+            if preview_path.exists():
+                saved = json.loads(preview_path.read_text(encoding="utf-8"))
+            text = saved.get("briefing_text")
+            failed = saved.get("partial", False)
+            if text is None:
+                LOG.info("No reusable briefing text saved for today. Fetching a fresh copy.")
+                digest, failed = build_digest(Web(), now, limit)
+                text = "\n\n".join(filter(None, (digest, reminders)))
+            if not preview_path.exists():
+                save_state(preview_path, {"briefing_text": text, "partial": failed})
+            messages = [telegram_briefing_part(part) for part in chunks(text, limit=3600)]
+            for recipient in recipients:
+                for message in messages:
+                    if not legacy and recipient not in subscriber_ids(subscriptions):
+                        break
+                    try:
+                        telegram(token, "sendMessage", {"chat_id": recipient, "text": message,
+                                 "parse_mode": "HTML", "link_preview_options": {"is_disabled": True}})
+                    except TelegramForbidden:
+                        LOG.info("Skipping test delivery to an unavailable chat.")
+                        break
+                    except RuntimeError:
+                        LOG.warning("Test delivery failed for a subscriber.")
+                        failed = True
+                        break
+                    time.sleep(1)
+            return int(failed)
         if state_path.exists():
             state = json.loads(state_path.read_text(encoding="utf-8"))
         else:
@@ -451,6 +482,7 @@ def main() -> int:
                 state["messages"] = [f"Daily briefing · {now.date()} · KST\n{link}"]
             elif not args.check_calendar:
                 text = "\n\n".join(filter(None, (digest, reminders)))
+                state["briefing_text"] = text
                 state["messages"] = [telegram_briefing_part(part) for part in chunks(text, limit=3600)]
                 state["parse_mode"] = "HTML"
             save_state(state_path, state)
@@ -462,6 +494,7 @@ def main() -> int:
         if state.get("chat_id"):
             progress.setdefault(state["chat_id"], state["sent"])
         failed = state["partial"]
+        delivered = 0
         for recipient in recipients:
             for index in range(progress.get(recipient, 0), len(state["messages"])):
                 if not legacy and recipient not in subscriber_ids(subscriptions):
@@ -483,7 +516,15 @@ def main() -> int:
                     break
                 progress[recipient] = index + 1
                 save_state(state_path, state)
+                delivered += 1
                 time.sleep(1)
+        if delivered:
+            LOG.info("Sent %d Telegram message part(s).", delivered)
+        elif recipients and all(progress.get(recipient, 0) >= len(state["messages"])
+                                for recipient in recipients):
+            LOG.info("Today's briefing was already delivered to all current subscribers.")
+        if state["partial"]:
+            LOG.warning("The briefing is partial because one or more sources were unavailable.")
         return int(failed)
 
 
