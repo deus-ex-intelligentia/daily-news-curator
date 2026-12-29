@@ -11,8 +11,9 @@ import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import date, datetime, time as clock_time, timedelta
+from html import escape
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 import requests
 import yaml
@@ -26,7 +27,7 @@ from urllib3.util.retry import Retry
 from markets import market_briefing
 from resets import KST, PROFILE, recent_resets
 from subscribers import subscriber_ids
-from updates import briefing_updates
+from updates import GROUPS, briefing_updates
 
 ROOT = Path(__file__).resolve().parent
 LOG = logging.getLogger("curator")
@@ -222,6 +223,37 @@ def chunks(text: str, limit: int = 3800) -> list[str]:
     return result
 
 
+WEB_LINK = re.compile(r"https?://[^\s<>]+", re.I)
+BRIEFING_HEADINGS = {
+    "Daily briefing", "Markets", "Official releases", *GROUPS.values(),
+    "Tech news", "GeekNews", "Hacker News", "Reset announcements", "Market calendar",
+}
+
+
+def telegram_briefing_part(text: str) -> str:
+    """Render complete digest entries using Telegram's supported HTML tags."""
+    blocks = []
+    for block in text.split("\n\n"):
+        lines = block.split("\n")
+        url = lines[-1]
+        linked = len(lines) > 1 and WEB_LINK.fullmatch(url)
+        lines = [escape(WEB_LINK.sub("[link]", line)) for line in (lines[:-1] if linked else lines)]
+        if linked:
+            # Policy and X entries put their timestamp above the headline or excerpt.
+            index = 1 if (len(lines) > 1 and lines[0].endswith(" KST")
+                          and not lines[0].startswith("Possible usage reset")) else 0
+            try:
+                valid = bool(urlsplit(url).hostname)
+            except ValueError:
+                valid = False
+            if valid:
+                lines[index] = f'<a href="{escape(url, quote=True)}">{lines[index] or "Open source"}</a>'
+        elif block.partition(" · ")[0] in BRIEFING_HEADINGS and len(lines) == 1:
+            lines[0] = f"<b>{lines[0]}</b>"
+        blocks.append("\n".join(lines))
+    return "\n\n".join(blocks)
+
+
 class TelegramForbidden(RuntimeError):
     pass
 
@@ -295,7 +327,7 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     if args.date and not (args.dry_run or args.updates_only):
         parser.error("--date requires --dry-run or --updates-only")
-    preview_hour = 9 if args.publish_html else 8
+    preview_hour = 8 if args.updates_only or args.check_resets else 9
     now = datetime.combine(args.date, clock_time(preview_hour), KST) if args.date else datetime.now(KST)
     if args.updates_only:
         updates, failed = briefing_updates(Web(), ROOT / "sources.yaml", now)
@@ -321,11 +353,13 @@ def main() -> int:
         raise RuntimeError("TOP_N must be an integer from 1 to 30")
     state_dir = ROOT / ".state"
     alert_path = state_dir / "resets.json"
-    if args.check_calendar or args.publish_html:
+    if not args.check_resets:
         try:
             reminders = calendar_reminders(ROOT / "market-events.yaml", now.date())
         except (ValueError, OSError, yaml.YAMLError):
-            raise RuntimeError("Check the dates and event entries in market-events.yaml") from None
+            if args.check_calendar:
+                raise RuntimeError("Check the dates and event entries in market-events.yaml") from None
+            reminders = "Market calendar unavailable. Check market-events.yaml."
         if args.check_calendar and args.dry_run:
             print(reminders or "No market events in the next three KST calendar days.")
             return 0
@@ -335,7 +369,8 @@ def main() -> int:
         return check_resets(Web(), now, alert_path, "", "", True)
     if args.dry_run:
         digest, failed = build_digest(Web(), now, limit)
-        print(render_briefing(now.date(), digest, reminders) if args.publish_html else digest)
+        print(render_briefing(now.date(), digest, reminders) if args.publish_html else
+              "\n\n".join(filter(None, (digest, reminders))))
         return int(failed)
     if not token:
         raise RuntimeError("Set TELEGRAM_BOT_TOKEN in .env; see README.md")
@@ -394,6 +429,10 @@ def main() -> int:
                 temporary.write_text(render_briefing(now.date(), digest, reminders), encoding="utf-8")
                 temporary.replace(report)
                 state["messages"] = [f"Daily briefing · {now.date()} · KST\n{link}"]
+            elif not args.check_calendar:
+                text = "\n\n".join(filter(None, (digest, reminders)))
+                state["messages"] = [telegram_briefing_part(part) for part in chunks(text)]
+                state["parse_mode"] = "HTML"
             save_state(state_path, state)
         if legacy and state["chat_id"] != chat_id:
             raise RuntimeError("Today's saved digest belongs to another chat; check TELEGRAM_CHAT_ID")
@@ -408,8 +447,11 @@ def main() -> int:
                 if not legacy and recipient not in subscriber_ids(subscriptions):
                     break
                 try:
-                    telegram(token, "sendMessage", {"chat_id": recipient, "text": state["messages"][index],
-                             "link_preview_options": {"is_disabled": True}})
+                    payload = {"chat_id": recipient, "text": state["messages"][index],
+                               "link_preview_options": {"is_disabled": True}}
+                    if state.get("parse_mode"):
+                        payload["parse_mode"] = state["parse_mode"]
+                    telegram(token, "sendMessage", payload)
                 except TelegramForbidden:
                     LOG.info("Skipping briefing delivery to an unavailable chat.")
                     break

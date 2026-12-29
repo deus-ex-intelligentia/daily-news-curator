@@ -42,7 +42,7 @@ sh scripts/run-daily.sh --markets-only
 sh scripts/run-daily.sh --updates-only
 ```
 
-The last three commands preview reset alerts, market quotes, and commentary with official releases, respectively. Add `--date YYYY-MM-DD` to a dry run or `--updates-only` to end the 24-hour window at 08:00 KST on that date. Only items still visible in the current feeds are available. Trending stories and market quotes always reflect collection time.
+The last three commands preview reset alerts, market quotes, and commentary with official releases, respectively. Add `--date YYYY-MM-DD` to a dry run or `--updates-only` to set the preview date. The daily briefing uses 09:00 KST for dated previews. Only items still visible in the current feeds are available. Trending stories and market quotes always reflect collection time.
 
 Send a real digest after reviewing the preview:
 
@@ -88,30 +88,22 @@ The official section uses institutional websites and gives the original headline
 - The default is the two newest matching posts per account. Adjust `posts_per_account` from 1 to 10. The filter uses English finance and company keywords, including Tesla, SpaceX, Starlink, xAI and Grok. It can miss relevant posts or include unrelated ones. Set `market_only: false` to remove the keyword and minimum length checks.
 - The bot skips replies, reposts, quoted text and media-only posts. It reads one profile page per account, so high activity or mirror delays may cause omissions. Duplicate post IDs and release links are removed within a digest. Source failures are listed separately. No separate alerts are sent for these updates.
 
-## Schedule for 08:00 UTC+9
+## Daily Telegram briefing at 09:00 KST
 
-Use a host that is awake and connected at the scheduled time. An always-on Linux server is more reliable than a sleeping laptop. The bot computes calendar dates in Korea time, but **cron uses its own scheduling timezone**. `TZ` in a command does not change when cron launches it.
+Run the default job to send the full briefing as Telegram text, with clickable
+titles and market calendar reminders. Use the existing project user's crontab
+and the timezone that cron actually uses.
 
-On a host whose cron timezone is **Asia/Seoul**, add this with `crontab -e` (replace the project path):
+| Cron timezone | Schedule |
+| --- | --- |
+| UTC | `0 0 * * *` |
+| Asia/Seoul | `0 9 * * *` |
 
-```cron
-0 8 * * * /bin/sh "/absolute/path/daily-news-curator/scripts/run-daily.sh" >> "/absolute/path/daily-news-curator/cron.log" 2>&1
-```
-
-On a host whose cron timezone is **UTC**, use **23:00 UTC** instead, which is 08:00 KST on the next calendar day:
-
-```cron
-0 23 * * * /bin/sh "/absolute/path/daily-news-curator/scripts/run-daily.sh" >> "/absolute/path/daily-news-curator/cron.log" 2>&1
-```
-
-On Linux cron implementations that support `CRON_TZ` (such as Cronie), you can explicitly select Korea time:
+For a UTC server, use this entry in place of an older morning HTML or calendar entry.
 
 ```cron
-CRON_TZ=Asia/Seoul
-0 8 * * * /bin/sh "/absolute/path/daily-news-curator/scripts/run-daily.sh" >> "/absolute/path/daily-news-curator/cron.log" 2>&1
+0 0 * * * /bin/sh "/absolute/path/daily-news-curator/scripts/run-daily.sh" >> "/absolute/path/daily-news-curator/cron.log" 2>&1
 ```
-
-Do not assume `CRON_TZ` works on macOS cron. Use the entry matching the host's timezone. macOS may also require permission for cron to access a project in Documents. This repository provides the cron command but does not modify your crontab automatically. Collection starts at 08:00; delivery follows after fetching the sources.
 
 ## Optional reset alerts every four hours
 
@@ -129,8 +121,8 @@ After setting up Telegram, use this separate cron entry to check for new posts b
 ## Reliability and limitations
 
 - GET requests have timeouts and retry transient errors. Source failures are included in a partial digest, with exit code 1.
-- Telegram messages are split below the platform limit, including emoji. No markup parser is used, so article text cannot break formatting.
-- `.state/` holds each day's digest and delivery progress. Concurrent runs are locked; rerunning the job resumes unsent parts without intentionally resending confirmed parts. Keep this directory persistent and use the same chat. Do not run a real send as a test if you want the first delivery to happen at 08:00.
+- Telegram messages are split below the platform limit, including emoji. The daily report escapes all source text before applying clickable title markup.
+- `.state/` holds each day's digest and delivery progress. Concurrent runs are locked; rerunning the job resumes unsent parts without intentionally resending confirmed parts. Keep this directory persistent. Use a dry run to preview without broadcasting.
 - If Telegram accepts a message but its response is lost, or the process crashes before saving progress, a retry may duplicate that part. Telegram does not provide an idempotency key for `sendMessage`.
 - Once prepared, a day's digest is frozen, including any source failures. Rerunning does not refresh a partial digest. Inspect logs and use a dry run to diagnose; the next day's job fetches sources again. There is no automatic catch-up for a day when the host was offline.
 - HTML layouts, access restrictions, and source descriptions can change. GeekNews's front page returned HTTP 403 during initial verification, so its latest-posts fallback is a known limitation for trending coverage. The bot does not bypass access restrictions. Extracted first sentences may be less informative than human or AI-written summaries.
@@ -143,9 +135,9 @@ After setting up Telegram, use this separate cron entry to check for new posts b
 sh -n scripts/run-daily.sh
 ```
 
-## Market calendar reminders at 09:00 KST
+## Optional standalone market calendar reminders
 
-The separate calendar job sends one Telegram briefing per morning with the events
+The daily report already includes market reminders. The optional standalone job sends the events
 that fall one, two, or three KST calendar days ahead. It stays quiet on empty
 days. The market calendar is maintained in [market-events.yaml](market-events.yaml).
 Enter dates in KST and update them against official schedules. The starter list
@@ -165,7 +157,7 @@ running cron in Asia/Seoul, use `0 9 * * *` instead.
 0 0 * * * /bin/sh "/absolute/path/daily-news-curator/scripts/run-daily.sh" --check-calendar >> "/absolute/path/daily-news-curator/calendar.log" 2>&1
 ```
 
-## HTML briefing at 09:00 KST
+## Optional HTML briefing
 
 Run the HTML job to combine markets, policy and X updates, tech news, reset
 announcements, and any upcoming market reminders. The job saves one dated page
