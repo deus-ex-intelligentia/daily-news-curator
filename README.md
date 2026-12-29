@@ -99,6 +99,8 @@ who already received today's briefing. It reapplies the current formatting to
 today's saved briefing text and leaves scheduled delivery progress intact.
 If no reusable text is saved, it fetches fresh data once. Further test sends
 that day reuse the same news.
+Run `sh scripts/run-daily.sh --resend --refresh` to replace the test copy with
+fresh data, including any newly added sources.
 
 Run the default job to send the full briefing as Telegram text, with clickable
 titles and market calendar reminders. Use the existing project user's crontab

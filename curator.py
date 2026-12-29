@@ -443,6 +443,7 @@ def main() -> int:
     load_dotenv(ROOT / ".env")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dry-run", action="store_true", help="Print only; no Telegram or delivery state")
+    parser.add_argument("--refresh", action="store_true", help="Fetch new data before resending")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--markets-only", action="store_true", help="Preview the watchlist without sending")
     mode.add_argument("--updates-only", action="store_true", help="Preview X posts and policy releases without sending")
@@ -453,6 +454,8 @@ def main() -> int:
     mode.add_argument("--chat-id", action="store_true", help="Read chat IDs after you message the bot")
     parser.add_argument("--date", type=date.fromisoformat, help="KST digest date, for dry runs only")
     args = parser.parse_args()
+    if args.refresh and not args.resend:
+        parser.error("--refresh requires --resend")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
     if args.date and not (args.dry_run or args.updates_only):
         parser.error("--date requires --dry-run or --updates-only")
@@ -554,11 +557,11 @@ def main() -> int:
                 saved = json.loads(preview_path.read_text(encoding="utf-8"))
             text = saved.get("briefing_text")
             failed = saved.get("partial", False)
-            if text is None:
-                LOG.info("No reusable briefing text saved for today. Fetching a fresh copy.")
+            if args.refresh or text is None:
+                LOG.info("Fetching fresh data for the Telegram resend.")
                 digest, failed = build_digest(Web(), now, limit)
                 text = "\n\n".join(filter(None, (digest, reminders)))
-            if not preview_path.exists():
+            if args.refresh or not preview_path.exists():
                 save_state(preview_path, {"briefing_text": text, "partial": failed})
             messages = [compact_briefing(text)]
             for recipient in recipients:
