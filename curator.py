@@ -39,6 +39,7 @@ class Story:
     title: str
     url: str
     summary: str = ""
+    published: datetime | None = None
 
 
 def soup(html: str) -> BeautifulSoup:
@@ -102,8 +103,13 @@ def parse_hada_feed(xml: str, limit: int) -> list[Story]:
         if link is not None and title:
             doc = soup(content)
             first = doc.select_one("li, p")
+            stamp = entry.findtext("a:published") or entry.findtext("a:updated")
+            try:
+                published = datetime.fromisoformat(stamp) if stamp else None
+            except ValueError:
+                published = None
             stories.append(Story(clean(title), link.attrib["href"],
-                                 sentence((first or doc).get_text(" "))))
+                                 sentence((first or doc).get_text(" ")), published))
     if not stories:
         raise ValueError("GeekNews Atom feed had no recognizable entries")
     return stories[:limit]
@@ -125,9 +131,12 @@ def hackernews(web: Web, limit: int, *, latest: bool = False) -> list[Story]:
         item = web.get(f"{base}item/{item_id}.json").json()
         if not item or item.get("deleted") or item.get("dead") or item.get("type") != "story":
             continue
+        stamp = item.get("time")
+        published = datetime.fromtimestamp(stamp, KST) if type(stamp) is int else None
         stories.append(Story(item["title"], item.get("url") or
                              f"https://news.ycombinator.com/item?id={item_id}",
-                             sentence(soup(item["text"]).get_text(" ")) if item.get("text") else ""))
+                             sentence(soup(item["text"]).get_text(" ")) if item.get("text") else "",
+                             published))
         if len(stories) == limit:
             break
     if not stories:

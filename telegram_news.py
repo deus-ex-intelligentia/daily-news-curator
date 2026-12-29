@@ -6,6 +6,7 @@ import logging
 import os
 import time
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from textwrap import shorten
 
@@ -65,6 +66,53 @@ def latest(web, key, now):
     )
 
 
+def news_items(key, now):
+    web = c.Web()
+    if key in ("geek", "hn"):
+        stories = (c.parse_hada_feed(web.html(c.HADA_FEED), LIMIT) if key == "geek"
+                   else c.hackernews(web, LIMIT, latest=True))
+        return [(s.published, s.title, s.url) for s in stories]
+    if key.startswith("feed:"):
+        feed = key.partition(":")[2]
+        return [(stamp, title.split("\n", 1)[-1], url) for stamp, title, url in
+                policy_updates(feed, web.html(FEEDS[feed][1]), now, window=None)]
+    handle = "thsottiaux" if key == "reset" else key.partition(":")[2]
+    posts = recent_posts(web.html(f"https://teapawt.org/{handle}"), handle, now,
+                         window=None, include_replies=key == "reset")
+    return [(p.published, p.text, f"https://x.com/{handle}/status/{p.post_id}")
+            for p in posts if key != "reset" or is_reset(p.text)]
+
+
+def combined_latest(now):
+    labels = {key: name for key, name in catalog().items() if key not in ("markets", "calendar")}
+    candidates, failures = [], []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        pending = {key: pool.submit(news_items, key, now) for key in labels}
+        for key, future in pending.items():
+            try:
+                items = future.result()
+            except (requests.RequestException, OSError, ValueError, KeyError, ET.ParseError, OverflowError):
+                failures.append(labels[key])
+                continue
+            candidates.extend((stamp, labels[key], title, url) for stamp, title, url in items
+                              if stamp is not None and stamp.tzinfo and stamp <= now)
+
+    lines, seen = [], set()
+    for stamp, label, title, url in sorted(candidates, reverse=True):
+        if url in seen:
+            continue
+        seen.add(url)
+        lines.append(f"{len(lines) + 1}. {label} · {stamp.astimezone(c.KST):%m-%d %H:%M} KST\n"
+                     f"{shorten(title, width=280, placeholder='…')}\n{url}")
+        if len(lines) == LIMIT:
+            break
+    if not lines:
+        lines.append("No dated news items were available.")
+    if failures:
+        lines.append("Sources unavailable: " + ", ".join(failures))
+    return "Latest news\n\n" + "\n\n".join(lines)
+
+
 def handle_update(token, subscriptions, update):
     callback = update.get("callback_query")
     message = callback.get("message", {}) if callback else update.get("message", {})
@@ -103,19 +151,19 @@ def handle_update(token, subscriptions, update):
     command = text.split(maxsplit=1)[0] if text else ""
     if command == "/start":
         set_subscription(subscriptions, chat_id, True)
-        send("Subscribed to briefings and reset alerts. Tap Latest news to choose a source. Send /stop to unsubscribe.", reply_markup={
+        send("Subscribed to briefings and reset alerts. Tap Latest news for the five newest items. Send /stop to unsubscribe.", reply_markup={
             "keyboard": [[{"text": BUTTON}]], "resize_keyboard": True, "is_persistent": True})
     elif command == "/stop":
         set_subscription(subscriptions, chat_id, False)
         send("Unsubscribed from scheduled messages. You can still use Latest news. Send /start to resubscribe.")
     elif text in (BUTTON, "/latest"):
         try:
-            choices = catalog()
+            result = combined_latest(datetime.now(c.KST))
         except (OSError, ValueError, yaml.YAMLError):
             send("The source list is temporarily unavailable.")
             return
-        send("Choose a source for its latest items.", reply_markup={
-            "inline_keyboard": [[{"text": label, "callback_data": key}] for key, label in choices.items()]})
+        for part in c.chunks(result):
+            send(part)
 
 
 def main():

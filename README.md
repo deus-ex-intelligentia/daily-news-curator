@@ -191,10 +191,11 @@ an Asia/Seoul server, use `0 9 * * *`.
 
 Run the worker with your bot token. Send `/start` in a private chat to
 subscribe and show the **Latest news** keyboard button, or use
-`/latest` to open the source picker directly. Choose a source to fetch its
-latest available items as Telegram text. News, policy and X feeds return up
-to five items per request. Dates are shown for X and official releases, since
-a quiet source can have older latest items.
+`/latest` to request the same briefing. Both return up to five items total
+across GeekNews, Hacker News, official releases, tracked X accounts and reset
+announcements. The worker sorts by feed timestamps, skips undated items,
+and removes duplicate links. Each item shows its source and time in KST.
+Market quotes and calendar entries are outside the news ranking.
 
 On Ubuntu, keep this worker running with a systemd service. Replace the
 user and paths with the account and directory you use for the curator.
