@@ -25,6 +25,7 @@ from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
 from markets import market_briefing
+from naver_blog import FEED as NAVER_BLOG_FEED, yesterday_titles
 from resets import KST, PROFILE, recent_resets
 from subscribers import subscriber_ids
 from teapawt import post_excerpt
@@ -174,6 +175,15 @@ def build_digest(web: Web, now: datetime, limit: int) -> tuple[str, bool]:
     if updates:
         sections.append(updates)
     failed |= updates_failed
+    try:
+        titles = yesterday_titles(web.html(NAVER_BLOG_FEED), now)
+        if titles:
+            sections.append("Naver Blog · ranto28")
+            sections.extend(f"{title}\n{url}" for title, url in titles)
+    except (requests.RequestException, ET.ParseError, ValueError):
+        LOG.warning("Naver Blog feed unavailable.")
+        sections.extend(["Naver Blog · ranto28", "Feed unavailable."])
+        failed = True
     sections.append("Tech news · source excerpts in their original language")
     for name, fetch in [
         ("Hacker News", lambda: (hackernews(web, limit), "")),
@@ -236,6 +246,7 @@ BRIEFING_HEADINGS = {
     "Tech news": "💻",
     "GeekNews": "📰",
     "Hacker News": "🟠",
+    "Naver Blog": "📝",
     "Reset announcements": "🔔",
     "Market calendar": "📅",
 }
@@ -336,7 +347,7 @@ def compact_briefing(text: str) -> str:
         omitted += max(0, len(commentary) - 3)
 
     priority = ("Daily briefing", "Reset announcements", "Market calendar", "Markets",
-                "Hacker News", "GeekNews", "Policy & X", "Tech news")
+                "Hacker News", "GeekNews", "Naver Blog", "Policy & X", "Tech news")
     kept = {}
     remaining = 3780
     for name in priority:
@@ -352,7 +363,7 @@ def compact_briefing(text: str) -> str:
                 omitted += 1
         if heading and name in kept:
             kept[name].insert(0, heading)
-    order = ("Daily briefing", "Markets", "Policy & X", "Hacker News", "GeekNews",
+    order = ("Daily briefing", "Markets", "Policy & X", "Hacker News", "GeekNews", "Naver Blog",
              "Reset announcements", "Market calendar", "Tech news")
     result = "\n\n".join("\n".join(kept[name]) for name in order if name in kept)
     if omitted:

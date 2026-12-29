@@ -111,6 +111,7 @@ class MarketTests(unittest.TestCase):
             self.assertFalse((self.root / ".state").exists())
 
     def test_partial_market_section_does_not_block_news_or_reset_check(self):
+        self.web.html.return_value = "<rss><channel/></rss>"
         self.path.write_text("assets: [{symbol: BAD}]")
         (self.root / "sources.yaml").write_text(
             "market_only: true\nposts_per_account: 2\ninvestors: {}\nofficials: {}\npolicy_feeds: []")

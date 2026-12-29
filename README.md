@@ -6,6 +6,7 @@ A cron-driven Python bot that sends a morning digest through Telegram.
 - **Official releases and commentary** · policy announcements, speeches and selected X posts from the last 24 hours, grouped by source. Edit [sources.yaml](sources.yaml) to change what is included.
 - **GeekNews:** top 5 front-page entries at collection time. If the front page blocks automated access, use the site's linked Atom feed and explicitly label the results as **latest posts**, not trending.
 - **Hacker News:** top 5 stories in the official API's `topstories` order at collection time.
+- **Naver Blog (ranto28)** · titles from `경제/주식/국제정세/사회` published on the previous KST calendar day, with links to the posts. The section appears when there are matching titles or the feed is unavailable.
 - **[Tibo Sottiaux](https://x.com/thsottiaux)** via [Teapawt](https://teapawt.org/thsottiaux) · possible usage-limit reset announcements from the past 24 hours, with the original X link and Korean time. This section only appears when there are matches or a collection error.
 - Each GeekNews and Hacker News entry includes a title, one sentence extracted from the source description or article text, and a link. Original languages are preserved. Summaries are extractive: no translation, paid AI service, or generated interpretation. If a page blocks access or provides no usable text, say the summary is unavailable.
 
