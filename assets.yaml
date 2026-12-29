@@ -4,13 +4,13 @@ periods: [1D, 1W, YTD]
 assets:
   - {symbol: "^GSPC", name: S&P 500, unit: pts}
   - {symbol: "^VIX", name: VIX, unit: pts}
-  - {symbol: AAPL, name: Apple}
-  - {symbol: CRCL, name: CRCL}
-  - {symbol: IREN, name: IREN}
-  - {symbol: BTC-USD, name: Bitcoin}
-  - {symbol: ETH-USD, name: Ethereum}
   - {symbol: "^TNX", name: US 10Y Treasury, type: yield}
   - {symbol: "CL=F", name: WTI futures, unit: USD/bbl}
   - {symbol: "GC=F", name: Gold futures, unit: USD/troy oz}
+  - {symbol: BTC-USD, name: Bitcoin}
+  - {symbol: ETH-USD, name: Ethereum}
+  - {symbol: AAPL, name: Apple}
+  - {symbol: CRCL, name: CRCL}
+  - {symbol: IREN, name: IREN}
   - {symbol: "KRW=X", name: USD/KRW}
-  - {symbol: "JPYKRW=X", name: JPY/KRW, unit: KRW per yen, decimals: 4}
+  - {symbol: "JPYKRW=X", name: JPY/KRW, unit: KRW per yen, decimals: 2}

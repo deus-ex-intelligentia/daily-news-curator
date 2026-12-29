@@ -11,6 +11,7 @@ import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import date, datetime, time as clock_time, timedelta
+from decimal import Decimal
 from html import escape
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
@@ -29,6 +30,7 @@ from coindesk import headlines as coindesk_headlines
 from daily_papers import daily_paper_headlines
 from naver_blog import FEED as NAVER_BLOG_FEED, rss_yesterday_titles, yesterday_titles
 from resets import KST, PROFILE, recent_resets
+from scheduler import briefing_time
 from subscribers import subscriber_ids
 from teapawt import post_excerpt
 from updates import GROUPS, briefing_updates
@@ -338,6 +340,7 @@ def telegram_briefing_part(text: str, *, compact: bool = False) -> str:
 def compact_briefing(text: str) -> str:
     """Keep the important sections and fit a single Telegram message."""
     sections = {}
+    fx_quotes = {}
     section = "Daily briefing"
     x_sections = set(GROUPS.values())
     omitted = 0
@@ -351,9 +354,18 @@ def compact_briefing(text: str) -> str:
             section = heading
             sections.setdefault(section, [])
             if section == "Daily briefing":
+                if re.fullmatch(r"Daily briefing · \d{4}-\d{2}-\d{2} · KST", block):
+                    block = f"{block[:-3]}{briefing_time():%H:%M} KST"
                 sections[section].append(telegram_briefing_part(block))
             continue
         lines = block.splitlines()
+        if section == "Markets" and (quote := QUOTE_HEADING.fullmatch(lines[0])):
+            name, price = quote.groups()
+            if name in ("USD/KRW", "JPY/KRW"):
+                number = Decimal(price.split()[0].replace(",", ""))
+                precision = 2 if name == "JPY/KRW" else 0
+                fx_quotes[name] = f"{name} <b>{number:,.{precision}f}</b>"
+                continue
         if len(lines) > 1 and WEB_LINK.fullmatch(lines[-1]):
             if section == "HF Daily Papers" and not re.match(r"\d+\. ", lines[0]):
                 index = len(sections[section]) + 1
@@ -387,6 +399,10 @@ def compact_briefing(text: str) -> str:
                 omitted += 1
                 continue
         sections.setdefault(section, []).append(telegram_briefing_part(block, compact=True))
+
+    if fx_quotes:
+        sections.setdefault("Markets", []).append(" · ".join(
+            fx_quotes[name] for name in ("USD/KRW", "JPY/KRW") if name in fx_quotes))
 
     releases = sections.pop("Official releases", [])
     x_posts = []
