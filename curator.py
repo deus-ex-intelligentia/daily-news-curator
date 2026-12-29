@@ -24,7 +24,7 @@ from dotenv import load_dotenv
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
-from markets import market_briefing
+from markets import market_briefing, round_large_quote
 from naver_blog import FEED as NAVER_BLOG_FEED, yesterday_titles
 from resets import KST, PROFILE, recent_resets
 from subscribers import subscriber_ids
@@ -287,7 +287,7 @@ def telegram_briefing_part(text: str, *, compact: bool = False) -> str:
                 lines[0] = f"<b>{icon} {lines[0]}</b>"
         elif len(lines) == 2 and (quote := QUOTE_HEADING.fullmatch(lines[0])):
             name, price = quote.groups()
-            lines[0] = f"{name}  <b>{price}</b>"
+            lines[0] = f"{name}  <b>{round_large_quote(price)}</b>"
             move = DAILY_MOVE.search(lines[1])
             if move:
                 value = float(move[1])

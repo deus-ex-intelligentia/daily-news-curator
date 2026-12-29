@@ -65,7 +65,7 @@ assets:
 ```
 
 - Use a Yahoo Finance `symbol`. Quote symbols that start with digits to preserve leading zeros. Optional fields are `name`, `unit`, `decimals` (0–10), and `type` (`price` or `yield`). Units are display labels only. Prices keep the source currency.
-- Prices round to whole units by default. Yields default to three decimal places and Yahoo FX symbols ending in `=X` default to two. Set `decimals` for a specific asset to override its display precision. Changes use the underlying unrounded data.
+- Quote values with three or more digits before the decimal point round to whole units. Smaller values display two decimal places by default, or three for yields. Set `decimals` for an asset to override the precision of smaller values. Changes use the underlying unrounded data.
 - Each row uses the latest regular-market quote and its time, which may be delayed or from the last session. Price changes compare the quote with historical closes and exclude dividends. For a yield series quoted in percent, `type: yield` shows differences in basis points.
 - `1D` compares with the preceding available daily close. For crypto, `≈24h` uses the last completed five-minute bar at or before the 24-hour mark. `1W`, `1M` and `1Y` compare with the close seven days, one calendar month and one calendar year earlier. `YTD` compares with the last close of the prior year. Dates follow the exchange's trading calendar as represented by the feed.
 - For missing daily observations, the search goes back up to seven additional calendar days. A dash means there is no usable baseline. The WTI example tracks the futures series, which can change contracts, so the change can include a roll effect.

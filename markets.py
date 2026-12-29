@@ -4,6 +4,7 @@ import calendar
 import logging
 import math
 import re
+from decimal import Decimal
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -25,7 +26,7 @@ class Asset:
     name: str
     unit: str = ""
     is_yield: bool = False
-    decimals: int = 0
+    decimals: int = 2
 
 
 def load_watchlist(path: Path) -> tuple[list[str], list[Asset]]:
@@ -47,7 +48,7 @@ def load_watchlist(path: Path) -> tuple[list[str], list[Asset]]:
         name = row.get("name", symbol)
         unit = row.get("unit", "")
         kind = row.get("type", "price")
-        digits = row.get("decimals", 3 if kind == "yield" else 2 if symbol.endswith("=X") else 0)
+        digits = row.get("decimals", 3 if kind == "yield" else 2)
         if (kind not in ("price", "yield") or type(digits) is not int or not 0 <= digits <= 10
                 or not isinstance(name, str) or not name.strip() or not isinstance(unit, str)
                 or not (name + unit).isprintable()):
@@ -101,6 +102,15 @@ def change(price: float, base: float | None, is_yield: bool) -> str:
     return f"{(price / base - 1) * 100:+.2f}%"
 
 
+def round_large_quote(quote: str) -> str:
+    """Round the leading displayed value while preserving its unit."""
+    match = re.match(r"-?\d[\d,]*(?:\.\d+)?", quote)
+    if not match or "." not in match[0]:
+        return quote
+    value = Decimal(match[0].replace(",", ""))
+    return f"{value:,.0f}{quote[match.end():]}" if abs(value) >= 100 else quote
+
+
 def asset_line(web, asset: Asset, periods: list[str]) -> tuple[str, bool]:
     meta, bars = chart(web, asset.symbol, "1d", "2y")
     zone = ZoneInfo(meta["exchangeTimezoneName"])
@@ -114,7 +124,8 @@ def asset_line(web, asset: Asset, periods: list[str]) -> tuple[str, bool]:
     session = max(as_of.date(), max(daily))
     crypto = meta.get("instrumentType") == "CRYPTOCURRENCY"
     unit = "%" if asset.is_yield else " " + (asset.unit or meta["currency"])
-    header = f"{asset.name}  {price:,.{asset.decimals}f}{unit} · {as_of.astimezone(KST):%Y-%m-%d %H:%M} KST"
+    digits = 0 if abs(price) >= 100 else asset.decimals
+    header = f"{asset.name}  {price:,.{digits}f}{unit} · {as_of.astimezone(KST):%Y-%m-%d %H:%M} KST"
     changes = []
     partial = False
     for period in periods:
