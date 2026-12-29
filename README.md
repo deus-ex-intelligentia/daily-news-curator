@@ -235,3 +235,23 @@ Send `/stop` to unsubscribe from broadcasts.
 
 `TELEGRAM_CHAT_ID` is optional for legacy single-chat installs before the
 subscription database is created. You can remove it when using subscriptions.
+
+## X post alerts every five minutes
+
+The watchlist in [x-alerts.yaml](x-alerts.yaml) starts with Elon Musk and
+lauren. Each check looks for new original posts, including quote posts with
+their own text, and sends the first 25 words with a link to Telegram subscribers.
+The first check establishes a baseline without sending older posts. The job
+checks one public Teapawt profile page per account, so mirror delays and busy
+timelines can affect coverage. Keep the state directory persistent.
+
+Set an account to `false` to pause its alerts. After the job observes that it
+is paused, the next enabled check establishes a new baseline. The watchlist
+does not change the account's inclusion in the daily briefing.
+
+Add this entry to the same Ubuntu user's crontab, replacing the repo path.
+The five-minute schedule works in either UTC or KST.
+
+```cron
+*/5 * * * * /absolute/path/daily-news-curator/.venv/bin/python /absolute/path/daily-news-curator/x_alerts.py >> /absolute/path/daily-news-curator/x-alerts.log 2>&1
+```

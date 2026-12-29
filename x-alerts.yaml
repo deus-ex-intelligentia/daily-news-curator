@@ -1,0 +1,4 @@
+# Set an account to false to pause its alerts.
+accounts:
+  elonmusk: true
+  poteto: true
