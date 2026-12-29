@@ -26,6 +26,7 @@ from urllib3.util.retry import Retry
 
 from markets import market_briefing, round_large_quote
 from coindesk import headlines as coindesk_headlines
+from daily_papers import daily_paper_headlines
 from naver_blog import FEED as NAVER_BLOG_FEED, rss_yesterday_titles, yesterday_titles
 from resets import KST, PROFILE, recent_resets
 from subscribers import subscriber_ids
@@ -227,6 +228,14 @@ def build_digest(web: Web, now: datetime, limit: int) -> tuple[str, bool]:
         LOG.warning("CoinDesk feeds unavailable.")
         sections.append("Feed unavailable.")
         failed = True
+    try:
+        papers = daily_paper_headlines(web)
+        if papers:
+            sections.extend(["AI research", *(f"{title}\n{url}" for title, url in papers)])
+    except (requests.RequestException, ValueError):
+        LOG.warning("Hugging Face Daily Papers feed unavailable.")
+        sections.extend(["AI research", "Daily Papers feed unavailable."])
+        failed = True
     return "\n\n".join(sections), failed
 
 
@@ -259,6 +268,7 @@ BRIEFING_HEADINGS = {
     "Investors on X": "💬",
     "Business leaders on X": "🏢",
     "AI scientists on X": "🔬",
+    "AI research": "🔬",
     "Tech news": "💻",
     "GeekNews": "📰",
     "Hacker News": "🟠",
@@ -378,7 +388,8 @@ def compact_briefing(text: str) -> str:
         omitted += len(releases) + len(x_posts) - len(commentary)
 
     priority = ("Daily briefing", "Reset announcements", "Market calendar", "Markets",
-                "Hacker News", "GeekNews", "Sparse sources", "Naver Blog", "CoinDesk", "Policy & X", "Tech news")
+                "AI research", "Hacker News", "GeekNews", "Sparse sources", "Naver Blog",
+                "CoinDesk", "Policy & X", "Tech news")
     kept = {}
     remaining = 3780
     for name in priority:
@@ -394,7 +405,7 @@ def compact_briefing(text: str) -> str:
                 omitted += 1
         if heading and name in kept:
             kept[name].insert(0, heading)
-    order = ("Daily briefing", "Markets", "Policy & X", "Hacker News", "GeekNews", "CoinDesk", "Sparse sources", "Naver Blog",
+    order = ("Daily briefing", "Markets", "Policy & X", "AI research", "Hacker News", "GeekNews", "CoinDesk", "Sparse sources", "Naver Blog",
              "Reset announcements", "Market calendar", "Tech news")
     result = "\n\n".join("\n".join(kept[name]) for name in order if name in kept)
     if omitted:
