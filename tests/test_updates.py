@@ -155,7 +155,7 @@ business_leaders: {elonmusk: Elon Musk}
     def test_digest_includes_updates_and_preserves_news_after_failure(self):
         self.path.write_text(self.config + "investors: {BillAckman: Bill Ackman}\n")
         self.web.html.side_effect = [requests.Timeout(), post(1, "Tesla earnings"),
-                                     "<rss><channel/></rss>", "no resets"]
+                                     "<rss><channel/></rss>", "<rss><channel/></rss>", "no resets"]
         with patch.object(curator, "ROOT", self.path.parent), \
              patch.object(curator, "coindesk_headlines", return_value=([], "Most Read")), \
              patch.object(curator, "market_briefing", return_value=("Prices", False)), \

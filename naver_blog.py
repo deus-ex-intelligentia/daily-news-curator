@@ -10,6 +10,10 @@ CATEGORY = "경제/주식/국제정세/사회"
 
 
 def yesterday_titles(xml, now):
+    return rss_yesterday_titles(xml, now, {"blog.naver.com", "m.blog.naver.com"}, category=CATEGORY)
+
+
+def rss_yesterday_titles(xml, now, hosts, *, category=None):
     root = ET.fromstring(xml)
     channel = root.find("channel")
     if channel is None:
@@ -17,7 +21,8 @@ def yesterday_titles(xml, now):
     yesterday = now.date() - timedelta(days=1)
     matches = {}
     for item in channel.findall("item"):
-        if not any((category.text or "").strip() == CATEGORY for category in item.findall("category")):
+        if category is not None and not any(
+                (tag.text or "").strip() == category for tag in item.findall("category")):
             continue
         published = parsedate_to_datetime(item.findtext("pubDate") or "")
         if published.tzinfo is None:
@@ -27,9 +32,8 @@ def yesterday_titles(xml, now):
         title = " ".join((item.findtext("title") or "").split())
         link = (item.findtext("link") or "").strip()
         url = urlsplit(link)
-        if not title or url.scheme not in ("https", "http") or url.hostname not in (
-                "blog.naver.com", "m.blog.naver.com"):
-            raise ValueError("Invalid Naver post title or link")
+        if not title or url.scheme not in ("https", "http") or url.hostname not in hosts:
+            raise ValueError("Invalid blog post title or link")
         matches[link] = (published, title)
     return [(title, link) for link, (_, title) in sorted(
         matches.items(), key=lambda entry: entry[1][0], reverse=True)]

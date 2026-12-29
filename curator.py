@@ -26,7 +26,7 @@ from urllib3.util.retry import Retry
 
 from markets import market_briefing, round_large_quote
 from coindesk import headlines as coindesk_headlines
-from naver_blog import FEED as NAVER_BLOG_FEED, yesterday_titles
+from naver_blog import FEED as NAVER_BLOG_FEED, rss_yesterday_titles, yesterday_titles
 from resets import KST, PROFILE, recent_resets
 from subscribers import subscriber_ids
 from teapawt import post_excerpt
@@ -176,15 +176,20 @@ def build_digest(web: Web, now: datetime, limit: int) -> tuple[str, bool]:
     if updates:
         sections.append(updates)
     failed |= updates_failed
-    try:
-        titles = yesterday_titles(web.html(NAVER_BLOG_FEED), now)
-        if titles:
-            sections.append("Naver Blog · ranto28")
-            sections.extend(f"{title}\n{url}" for title, url in titles)
-    except (requests.RequestException, ET.ParseError, ValueError):
-        LOG.warning("Naver Blog feed unavailable.")
-        sections.extend(["Naver Blog · ranto28", "Feed unavailable."])
-        failed = True
+    sparse = []
+    for label, collect in [
+        ("Naver Blog", lambda: yesterday_titles(web.html(NAVER_BLOG_FEED), now)),
+        ("Substack", lambda: rss_yesterday_titles(
+            web.html("https://ethancho12.substack.com/feed"), now, {"ethancho12.substack.com"})),
+    ]:
+        try:
+            sparse.extend(f"{label} · {title}\n{url}" for title, url in collect())
+        except (requests.RequestException, ET.ParseError, ValueError, OverflowError):
+            LOG.warning("%s feed unavailable.", label)
+            sparse.append(f"{label} feed unavailable.")
+            failed = True
+    if sparse:
+        sections.extend(["Sparse sources", *sparse])
     sections.append("Tech news · source excerpts in their original language")
     for name, fetch in [
         ("Hacker News", lambda: (hackernews(web, min(limit, 3)), "")),
@@ -257,6 +262,7 @@ BRIEFING_HEADINGS = {
     "GeekNews": "📰",
     "Hacker News": "🟠",
     "Naver Blog": "📝",
+    "Sparse sources": "📝",
     "CoinDesk": "🪙",
     "Reset announcements": "🔔",
     "Market calendar": "📅",
@@ -360,7 +366,7 @@ def compact_briefing(text: str) -> str:
         omitted += len(releases) + len(x_posts) - len(commentary)
 
     priority = ("Daily briefing", "Reset announcements", "Market calendar", "Markets",
-                "Hacker News", "GeekNews", "Naver Blog", "CoinDesk", "Policy & X", "Tech news")
+                "Hacker News", "GeekNews", "Sparse sources", "Naver Blog", "CoinDesk", "Policy & X", "Tech news")
     kept = {}
     remaining = 3780
     for name in priority:
@@ -376,7 +382,7 @@ def compact_briefing(text: str) -> str:
                 omitted += 1
         if heading and name in kept:
             kept[name].insert(0, heading)
-    order = ("Daily briefing", "Markets", "Policy & X", "Hacker News", "GeekNews", "CoinDesk", "Naver Blog",
+    order = ("Daily briefing", "Markets", "Policy & X", "Hacker News", "GeekNews", "CoinDesk", "Sparse sources", "Naver Blog",
              "Reset announcements", "Market calendar", "Tech news")
     result = "\n\n".join("\n".join(kept[name]) for name in order if name in kept)
     if omitted:

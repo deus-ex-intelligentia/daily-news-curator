@@ -7,7 +7,7 @@ A cron-driven Python bot that sends a morning digest through Telegram.
 - **GeekNews:** top 3 front-page entries at collection time. If the front page blocks automated access, use the site's linked Atom feed and explicitly label the results as **latest posts**, not trending.
 - **Hacker News:** top 3 stories in the official API's `topstories` order at collection time.
 - **CoinDesk** · three headlines from its Most Read ranking when available. The labeled RSS fallback shows the three latest published stories. The on-demand Latest news button uses RSS timestamps for CoinDesk.
-- **Naver Blog (ranto28)** · titles from `경제/주식/국제정세/사회` published on the previous KST calendar day, with links to the posts. The section appears when there are matching titles or the feed is unavailable.
+- **Sparse sources** · clickable titles published on the previous KST calendar day from Naver Blog (ranto28, only `경제/주식/국제정세/사회`) and [Ethan Cho MediumRare](https://ethancho12.substack.com/) on Substack. The section appears only when there are matching titles or a feed failure.
 - **[Tibo Sottiaux](https://x.com/thsottiaux)** via [Teapawt](https://teapawt.org/thsottiaux) · possible usage-limit reset announcements from the past 24 hours, with the original X link and Korean time. This section only appears when there are matches or a collection error.
 - Each GeekNews and Hacker News entry includes a title, one sentence extracted from the source description or article text, and a link. Original languages are preserved. Summaries are extractive: no translation, paid AI service, or generated interpretation. If a page blocks access or provides no usable text, say the summary is unavailable.
 
