@@ -11,8 +11,16 @@ KST = ZoneInfo("Asia/Seoul")
 
 
 def post_excerpt(text: str) -> str:
-    words = text.split()
-    return " ".join(words[:25]) + ("…" if len(words) > 25 else "")
+    text = " ".join(text.split())
+    limit = 140
+    if len(text) <= limit:
+        return text
+    prefix = text[:limit - 1]
+    if text[len(prefix)] != " ":
+        whole_words, separator, _ = prefix.rpartition(" ")
+        if separator:
+            prefix = whole_words
+    return prefix.rstrip() + "…"
 
 
 @dataclass(frozen=True)

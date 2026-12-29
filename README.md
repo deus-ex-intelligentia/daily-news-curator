@@ -241,7 +241,8 @@ subscription database is created. You can remove it when using subscriptions.
 
 The watchlist in [x-alerts.yaml](x-alerts.yaml) starts with Elon Musk and
 lauren. Each check looks for new original posts, including quote posts with
-their own text, and sends the first 25 words with a link to Telegram subscribers.
+their own text, and sends an excerpt of up to 140 characters with a link to
+Telegram subscribers. Longer excerpts end at a word boundary when possible.
 The first check establishes a baseline without sending older posts. The job
 checks one public Teapawt profile page per account, so mirror delays and busy
 timelines can affect coverage. Keep the state directory persistent.
