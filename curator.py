@@ -27,6 +27,7 @@ from urllib3.util.retry import Retry
 from markets import market_briefing
 from resets import KST, PROFILE, recent_resets
 from subscribers import subscriber_ids
+from teapawt import post_excerpt
 from updates import briefing_updates
 
 ROOT = Path(__file__).resolve().parent
@@ -175,8 +176,8 @@ def build_digest(web: Web, now: datetime, limit: int) -> tuple[str, bool]:
     failed |= updates_failed
     sections.append("Tech news · source excerpts in their original language")
     for name, fetch in [
-        ("GeekNews", lambda: geeknews(web, limit)),
         ("Hacker News", lambda: (hackernews(web, limit), "")),
+        ("GeekNews", lambda: geeknews(web, limit)),
     ]:
         sections.append(name)
         try:
@@ -255,18 +256,27 @@ def telegram_briefing_part(text: str, *, compact: bool = False) -> str:
             index = 1 if (len(lines) > 1 and lines[0].endswith(" KST")
                           and not lines[0].startswith("Possible usage reset")) else 0
             try:
-                valid = bool(urlsplit(url).hostname)
+                host = urlsplit(url).hostname
             except ValueError:
-                valid = False
-            if valid:
+                host = None
+            if host:
+                if host in ("x.com", "www.x.com") and index == 1 and " · @" in lines[0]:
+                    lines[index] = escape(post_excerpt(WEB_LINK.sub("[link]", block.splitlines()[index])))
                 lines[index] = f'<a href="{escape(url, quote=True)}">{lines[index] or "Open source"}</a>'
+                if host in ("x.com", "www.x.com") and index == 1 and " · @" in lines[0]:
+                    name, _, details = lines[0].partition(" · ")
+                    lines[0] = f"<b>{name}</b>"
+                    if compact:
+                        lines = [f"{lines[0]} · {lines[1]}", *lines[2:]]
+                    else:
+                        lines[0] += f" · {details}"
         elif len(lines) == 1:
             icon = BRIEFING_HEADINGS.get(block.partition(" · ")[0])
             if icon:
                 lines[0] = f"<b>{icon} {lines[0]}</b>"
         elif len(lines) == 2 and (quote := QUOTE_HEADING.fullmatch(lines[0])):
             name, price = quote.groups()
-            lines[0] = f"<b>{name}</b>  <b>{price}</b>"
+            lines[0] = f"{name}  <b>{price}</b>"
             move = DAILY_MOVE.search(lines[1])
             if move:
                 value = float(move[1])
@@ -300,7 +310,7 @@ def compact_briefing(text: str) -> str:
         if len(lines) > 1 and WEB_LINK.fullmatch(lines[-1]):
             if section in ("GeekNews", "Hacker News"):
                 lines = [lines[0], lines[-1]]
-            elif section in policy and len(lines) >= 3:
+            elif section == "Official releases" and len(lines) >= 3:
                 label = lines[0].split(" · ")[0]
                 lines = [f"{label} · {lines[1]}", lines[-1]]
             elif section == "Reset announcements":
@@ -312,7 +322,7 @@ def compact_briefing(text: str) -> str:
             block = block[:219] + "…"
         if section in ("GeekNews", "Hacker News") and len(lines) > 1:
             count = sum("<a " in item for item in sections.get(section, []))
-            if count >= 3:
+            if count >= 5:
                 omitted += 1
                 continue
         sections.setdefault(section, []).append(telegram_briefing_part(block, compact=True))
@@ -326,7 +336,7 @@ def compact_briefing(text: str) -> str:
         omitted += max(0, len(commentary) - 3)
 
     priority = ("Daily briefing", "Reset announcements", "Market calendar", "Markets",
-                "Policy & X", "GeekNews", "Hacker News", "Tech news")
+                "Hacker News", "GeekNews", "Policy & X", "Tech news")
     kept = {}
     remaining = 3780
     for name in priority:
@@ -342,7 +352,7 @@ def compact_briefing(text: str) -> str:
                 omitted += 1
         if heading and name in kept:
             kept[name].insert(0, heading)
-    order = ("Daily briefing", "Markets", "Policy & X", "GeekNews", "Hacker News",
+    order = ("Daily briefing", "Markets", "Policy & X", "Hacker News", "GeekNews",
              "Reset announcements", "Market calendar", "Tech news")
     result = "\n\n".join("\n".join(kept[name]) for name in order if name in kept)
     if omitted:

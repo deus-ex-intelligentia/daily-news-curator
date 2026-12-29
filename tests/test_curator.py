@@ -60,16 +60,17 @@ class DeliveryTests(unittest.TestCase):
 
     def test_compact_briefing_keeps_bold_quotes_and_limits_headlines(self):
         headlines = "\n\n".join(
-            f"{n}. Story {n}\nLong summary here\nhttps://example.com/{n}" for n in range(1, 6)
+            f"{n}. Story {n}\nLong summary here\nhttps://example.com/{n}" for n in range(1, 7)
         )
         result = c.compact_briefing(
             "Daily briefing · 2027-01-05 · KST\n\nMarkets · Yahoo Finance\n\n"
             "CRCL  98.40 USD · 2027-01-05 06:00 KST\n1D +2.10% · 1W +3.00%\n\n"
-            f"GeekNews\n\n{headlines}"
+            f"GeekNews\n\n{headlines}\n\nHacker News\n\n{headlines}"
         )
-        self.assertIn("🟢 <b>CRCL</b>  <b>98.40 USD</b> · 1D +2.10%", result)
-        self.assertEqual(result.count("<a href="), 3)
-        for absent in ("Long summary", "1W", "06:00", "Story 4"):
+        self.assertIn("🟢 CRCL  <b>98.40 USD</b> · 1D +2.10%", result)
+        self.assertEqual(result.count("<a href="), 10)
+        self.assertLess(result.index("Hacker News"), result.index("GeekNews"))
+        for absent in ("Long summary", "1W", "06:00", "Story 6"):
             self.assertNotIn(absent, result)
 
     def test_compact_briefing_stays_within_one_message(self):
