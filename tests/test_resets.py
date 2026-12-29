@@ -33,6 +33,9 @@ class ResetDigestTests(unittest.TestCase):
         updates = patch.object(c, "briefing_updates", return_value=("", False))
         updates.start()
         self.addCleanup(updates.stop)
+        coindesk = patch.object(c, "coindesk_headlines", return_value=([], "Most Read"))
+        coindesk.start()
+        self.addCleanup(coindesk.stop)
 
     def test_digest_includes_reset_recap_and_both_news_sources(self):
         web = Mock()

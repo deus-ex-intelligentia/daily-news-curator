@@ -14,6 +14,7 @@ import requests
 import yaml
 
 import curator as c
+from coindesk import latest as latest_coindesk
 from subscribers import set_subscription, subscriber_ids
 from resets import is_reset, Reset
 from teapawt import post_excerpt, recent_posts
@@ -26,7 +27,7 @@ LOG = logging.getLogger("telegram_news")
 
 def catalog():
     config = sources(c.ROOT / "sources.yaml")
-    choices = {"geek": "GeekNews", "hn": "Hacker News"}
+    choices = {"geek": "GeekNews", "hn": "Hacker News", "coindesk": "CoinDesk"}
     choices.update({f"feed:{key}": FEEDS[key][0] for key in config["policy_feeds"]})
     for group in GROUPS:
         for handle, name in config[group].items():
@@ -68,6 +69,8 @@ def latest(web, key, now):
 
 def news_items(key, now):
     web = c.Web()
+    if key == "coindesk":
+        return latest_coindesk(web)[:LIMIT]
     if key in ("geek", "hn"):
         stories = (c.parse_hada_feed(web.html(c.HADA_FEED), LIMIT) if key == "geek"
                    else c.hackernews(web, LIMIT, latest=True))
