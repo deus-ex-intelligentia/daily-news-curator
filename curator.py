@@ -178,12 +178,12 @@ def build_digest(web: Web, now: datetime, limit: int) -> tuple[str, bool]:
     failed |= updates_failed
     sparse = []
     for label, collect in [
-        ("Naver Blog", lambda: yesterday_titles(web.html(NAVER_BLOG_FEED), now)),
-        ("Substack", lambda: rss_yesterday_titles(
+        ("메르", lambda: yesterday_titles(web.html(NAVER_BLOG_FEED), now)),
+        ("Ethan Cho", lambda: rss_yesterday_titles(
             web.html("https://ethancho12.substack.com/feed"), now, {"ethancho12.substack.com"})),
     ]:
         try:
-            sparse.extend(f"{label} · {title}\n{url}" for title, url in collect())
+            sparse.extend(f"{label}\n{title}\n{url}" for title, url in collect())
         except (requests.RequestException, ET.ParseError, ValueError, OverflowError):
             LOG.warning("%s feed unavailable.", label)
             sparse.append(f"{label} feed unavailable.")
@@ -336,6 +336,17 @@ def compact_briefing(text: str) -> str:
             continue
         lines = block.splitlines()
         if len(lines) > 1 and WEB_LINK.fullmatch(lines[-1]):
+            if section == "Sparse sources":
+                if len(lines) == 2:
+                    old_label, separator, title = lines[0].partition(" · ")
+                    author = {"Naver Blog": "메르", "Substack": "Ethan Cho"}.get(old_label)
+                    if separator and author:
+                        lines = [author, title, lines[-1]]
+                if len(lines) == 3:
+                    author, title, url = lines
+                    linked_title = telegram_briefing_part(f"{title[:220]}\n{url}", compact=True)
+                    sections.setdefault(section, []).append(f"<b>{escape(author)}</b> · {linked_title}")
+                    continue
             if section in ("GeekNews", "Hacker News"):
                 lines = [lines[0], lines[-1]]
             elif section == "Official releases" and len(lines) >= 3:
