@@ -25,6 +25,7 @@ from urllib3.util.retry import Retry
 
 from markets import market_briefing
 from resets import KST, PROFILE, recent_resets
+from subscribers import subscriber_ids
 from updates import briefing_updates
 
 ROOT = Path(__file__).resolve().parent
@@ -212,12 +213,18 @@ def chunks(text: str, limit: int = 3800) -> list[str]:
     return result
 
 
+class TelegramForbidden(RuntimeError):
+    pass
+
+
 def telegram(token: str, method: str, payload: dict) -> dict:
     try:
         response = requests.post(f"https://api.telegram.org/bot{token}/{method}",
                                  json=payload, timeout=(10, 30))
         if response.status_code == 429:
             raise RuntimeError("Telegram rate limit reached; retry this job later")
+        if response.status_code == 403:
+            raise TelegramForbidden("Telegram denied delivery to this chat")
         response.raise_for_status()
         data = response.json()
         if not data.get("ok"):
@@ -234,12 +241,13 @@ def save_state(path: Path, state: dict):
 
 
 def check_resets(web: Web, now: datetime, state_path: Path, token: str, chat_id: str,
-                 dry_run: bool) -> int:
-    try:
-        posts = recent_resets(web.html(PROFILE), now)
-    except (requests.RequestException, ValueError):
-        LOG.error("Could not check @thsottiaux on Teapawt.")
-        return 1
+                 dry_run: bool, *, posts=None) -> int:
+    if posts is None:
+        try:
+            posts = recent_resets(web.html(PROFILE), now)
+        except (requests.RequestException, ValueError):
+            LOG.error("Could not check @thsottiaux on Teapawt.")
+            return 1
     if dry_run:
         print("\n\n".join(post.message() for post in posts) or "No matching posts in the past 24 hours.")
         return 0
@@ -320,9 +328,15 @@ def main() -> int:
         digest, failed = build_digest(Web(), now, limit)
         print(render_briefing(now.date(), digest, reminders) if args.publish_html else digest)
         return int(failed)
-    if not token or not chat_id:
-        raise RuntimeError("Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env; see README.md")
+    if not token:
+        raise RuntimeError("Set TELEGRAM_BOT_TOKEN in .env; see README.md")
     state_dir.mkdir(exist_ok=True, mode=0o700)
+    subscriptions = state_dir / "subscribers.sqlite3"
+    legacy = bool(chat_id and not subscriptions.exists())
+    recipients = [chat_id] if legacy else subscriber_ids(subscriptions)
+    if not recipients and not args.publish_html:
+        LOG.info("No Telegram subscribers yet.")
+        return 0
     job = "html" if args.publish_html else "calendar" if args.check_calendar else "run"
     lock_name = "resets.lock" if args.check_resets else f"{job}.lock"
     if args.publish_html:
@@ -338,7 +352,26 @@ def main() -> int:
             LOG.info("Another instance of this job is already running")
             return 0
         if args.check_resets:
-            return check_resets(Web(), now, alert_path, token, chat_id, False)
+            if legacy:
+                return check_resets(Web(), now, alert_path, token, chat_id, False)
+            try:
+                posts = recent_resets(Web().html(PROFILE), now)
+            except (requests.RequestException, ValueError):
+                LOG.error("Could not check @thsottiaux on Teapawt.")
+                return 1
+            failed = False
+            for recipient in recipients:
+                if recipient not in subscriber_ids(subscriptions):
+                    continue
+                try:
+                    check_resets(Web(), now, state_dir / f"resets-{recipient}.json",
+                                 token, recipient, False, posts=posts)
+                except TelegramForbidden:
+                    LOG.info("Skipping reset delivery to an unavailable chat.")
+                except RuntimeError:
+                    LOG.warning("Reset delivery failed for a subscriber.")
+                    failed = True
+            return int(failed)
         prefix = f"{job}-" if job != "run" else ""
         state_path = state_dir / f"{prefix}{now.date().isoformat()}.json"
         if state_path.exists():
@@ -353,18 +386,34 @@ def main() -> int:
                 temporary.replace(report)
                 state["messages"] = [f"Daily briefing · {now.date()} · KST\n{link}"]
             save_state(state_path, state)
-        if state["chat_id"] != chat_id:
+        if legacy and state["chat_id"] != chat_id:
             raise RuntimeError("Today's saved digest belongs to another chat; check TELEGRAM_CHAT_ID")
         if args.publish_html and not report.is_file():
             raise RuntimeError("Today's saved HTML briefing is missing")
-        for index in range(state["sent"], len(state["messages"])):
-            telegram(token, "sendMessage", {"chat_id": chat_id, "text": state["messages"][index],
-                     "link_preview_options": {"is_disabled": True}})
-            state["sent"] = index + 1
-            save_state(state_path, state)
-            time.sleep(1)
-        LOG.info("Daily digest delivered (%s message parts)", state["sent"])
-        return int(state["partial"])
+        progress = state.setdefault("recipients", {})
+        if state.get("chat_id"):
+            progress.setdefault(state["chat_id"], state["sent"])
+        failed = state["partial"]
+        for recipient in recipients:
+            for index in range(progress.get(recipient, 0), len(state["messages"])):
+                if not legacy and recipient not in subscriber_ids(subscriptions):
+                    break
+                try:
+                    telegram(token, "sendMessage", {"chat_id": recipient, "text": state["messages"][index],
+                             "link_preview_options": {"is_disabled": True}})
+                except TelegramForbidden:
+                    LOG.info("Skipping briefing delivery to an unavailable chat.")
+                    break
+                except RuntimeError:
+                    if legacy:
+                        raise
+                    LOG.warning("Briefing delivery failed for a subscriber.")
+                    failed = True
+                    break
+                progress[recipient] = index + 1
+                save_state(state_path, state)
+                time.sleep(1)
+        return int(failed)
 
 
 if __name__ == "__main__":

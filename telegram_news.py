@@ -13,6 +13,7 @@ import requests
 import yaml
 
 import curator as c
+from subscribers import set_subscription, subscriber_ids
 from resets import is_reset, Reset
 from teapawt import recent_posts
 from updates import FEEDS, GROUPS, policy_updates, sources
@@ -64,12 +65,18 @@ def latest(web, key, now):
     )
 
 
-def handle_update(token, chat_id, update):
+def handle_update(token, subscriptions, update):
+    callback = update.get("callback_query")
+    message = callback.get("message", {}) if callback else update.get("message", {})
+    chat = message.get("chat", {})
+    if chat.get("type") != "private" or not chat.get("id"):
+        return
+    chat_id = str(chat["id"])
+
     def send(text, **extra):
         c.telegram(token, "sendMessage", {"chat_id": chat_id, "text": text,
                    "link_preview_options": {"is_disabled": True}, **extra})
 
-    callback = update.get("callback_query")
     if callback:
         if str(callback.get("from", {}).get("id")) != chat_id:
             return
@@ -92,13 +99,15 @@ def handle_update(token, chat_id, update):
             send(part)
         return
 
-    message = update.get("message", {})
-    if str(message.get("chat", {}).get("id")) != chat_id:
-        return
-    text = message.get("text", "")
-    if text == "/start":
-        send("Tap Latest news to choose a source.", reply_markup={
+    text = message.get("text", "").strip()
+    command = text.split(maxsplit=1)[0] if text else ""
+    if command == "/start":
+        set_subscription(subscriptions, chat_id, True)
+        send("Subscribed to briefings and reset alerts. Tap Latest news to choose a source. Send /stop to unsubscribe.", reply_markup={
             "keyboard": [[{"text": BUTTON}]], "resize_keyboard": True, "is_persistent": True})
+    elif command == "/stop":
+        set_subscription(subscriptions, chat_id, False)
+        send("Unsubscribed from scheduled messages. You can still use Latest news. Send /start to resubscribe.")
     elif text in (BUTTON, "/latest"):
         try:
             choices = catalog()
@@ -111,25 +120,30 @@ def handle_update(token, chat_id, update):
 
 def main():
     c.load_dotenv(c.ROOT / ".env")
-    token, chat_id = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID", "")
-    if not token or not chat_id.isdecimal() or int(chat_id) <= 0:
-        raise SystemExit("Set the bot token and your private Telegram chat ID in .env.")
+    token = os.getenv("TELEGRAM_BOT_TOKEN")
+    if not token:
+        raise SystemExit("Set TELEGRAM_BOT_TOKEN in .env.")
     c.logging.basicConfig(level=c.logging.INFO)
     state_dir = c.ROOT / ".state"
     state_dir.mkdir(mode=0o700, exist_ok=True)
     state_path = state_dir / "telegram-news.json"
+    subscriptions = state_dir / "subscribers.sqlite3"
     with (state_dir / "telegram-news.lock").open("w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise SystemExit("The Telegram news worker is already running.") from None
+        subscriber_ids(subscriptions)
         offset = json.loads(state_path.read_text())["offset"] if state_path.exists() else 0
         while True:
             try:
                 updates = c.telegram(token, "getUpdates", {"offset": offset, "timeout": 20,
                                     "allowed_updates": ["message", "callback_query"]})
                 for update in updates:
-                    handle_update(token, chat_id, update)
+                    try:
+                        handle_update(token, subscriptions, update)
+                    except c.TelegramForbidden:
+                        LOG.info("Skipping an update from a chat that blocks delivery.")
                     offset = update["update_id"] + 1
                     c.save_state(state_path, {"offset": offset})
             except RuntimeError:

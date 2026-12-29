@@ -30,7 +30,7 @@ chmod 600 .env
 
 1. In Telegram, open **@BotFather**, use `/newbot`, and put the resulting token in `.env` as `TELEGRAM_BOT_TOKEN`. Keep this token private.
 2. Open your new bot and send `/start`.
-3. Run `.venv/bin/python curator.py --chat-id`. Put the returned ID in `.env` as `TELEGRAM_CHAT_ID`. This reads updates and does not send a message. Run it soon after `/start`; Telegram keeps pending updates for at most 24 hours. Use a dedicated bot without an existing webhook.
+3. Start the Telegram worker described below. Each person who sends `/start` in a private chat subscribes to the scheduled briefing and reset alerts.
 4. Optionally change `TOP_N` (default 5, range 1–30) for each trending source.
 
 Preview without sending or recording delivery state:
@@ -189,8 +189,8 @@ an Asia/Seoul server, use `0 9 * * *`.
 
 ## Fetch the latest news from Telegram
 
-Run the on-demand worker with the same bot token and your **private** Telegram
-chat ID. Send `/start` to show the **Latest news** keyboard button, or use
+Run the worker with your bot token. Send `/start` in a private chat to
+subscribe and show the **Latest news** keyboard button, or use
 `/latest` to open the source picker directly. Choose a source to fetch its
 latest available items as Telegram text. News, policy and X feeds return up
 to five items per request. Dates are shown for X and official releases, since
@@ -218,6 +218,11 @@ WantedBy=multi-user.target
 
 Save this as `/etc/systemd/system/telegram-news.service`, then run
 `sudo systemctl daemon-reload` and `sudo systemctl enable --now telegram-news.service`.
-Use one polling worker per bot. If you need `--chat-id` during setup, run it
-before starting the worker. The bot must have polling available and no active
-webhook.
+Use one polling worker per bot. The bot must have polling available and no
+active webhook. Keep `.state/subscribers.sqlite3` persistent and run the worker
+and cron under the same Ubuntu user. Anyone with the bot link can opt in.
+People who already started the bot can send `/start` again to register.
+Send `/stop` to unsubscribe from broadcasts.
+
+`TELEGRAM_CHAT_ID` is optional for legacy single-chat installs before the
+subscription database is created. You can remove it when using subscriptions.
