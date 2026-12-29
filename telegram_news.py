@@ -105,15 +105,21 @@ def combined_latest(now):
             candidates.extend((stamp, labels[key], title, url) for stamp, title, url in items
                               if stamp is not None and stamp.tzinfo and stamp <= now)
 
-    lines, seen = [], set()
-    for stamp, label, title, url in sorted(candidates, reverse=True):
+    selected, deferred, seen, represented = [], [], set(), set()
+    for item in sorted(candidates, reverse=True):
+        _, label, _, url = item
         if url in seen:
             continue
         seen.add(url)
+        if label in represented:
+            deferred.append(item)
+            continue
+        represented.add(label)
+        selected.append(item)
+    lines = []
+    for stamp, label, title, url in sorted((selected + deferred)[:LIMIT], reverse=True):
         lines.append(f"{len(lines) + 1}. {label} · {stamp.astimezone(c.KST):%m-%d %H:%M} KST\n"
                      f"{shorten(title, width=280, placeholder='…')}\n{url}")
-        if len(lines) == LIMIT:
-            break
     if not lines:
         lines.append("No dated news items were available.")
     if failures:

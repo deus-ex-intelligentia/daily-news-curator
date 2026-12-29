@@ -203,7 +203,9 @@ subscribe and show the **Latest news** keyboard button, or use
 `/latest` to request the same briefing. Both return up to five items total
 across GeekNews, Hacker News, official releases, tracked X accounts and reset
 announcements. The worker sorts by feed timestamps, skips undated items,
-and removes duplicate links. Each item shows its source and time in KST.
+and removes duplicate links. It picks the newest item from each source first,
+then fills any remaining slots with the newest remaining items. Each item shows
+its source and time in KST.
 Market quotes and calendar entries are outside the news ranking.
 
 On Ubuntu, keep this worker running with a systemd service. Replace the
