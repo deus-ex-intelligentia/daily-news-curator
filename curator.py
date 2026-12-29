@@ -231,10 +231,11 @@ def build_digest(web: Web, now: datetime, limit: int) -> tuple[str, bool]:
     try:
         papers = daily_paper_headlines(web)
         if papers:
-            sections.extend(["AI research", *(f"{title}\n{url}" for title, url in papers)])
+            sections.extend(["HF Daily Papers", *(f"{index}. {title}\n{url}"
+                                                   for index, (title, url) in enumerate(papers, 1))])
     except (requests.RequestException, ValueError):
         LOG.warning("Hugging Face Daily Papers feed unavailable.")
-        sections.extend(["AI research", "Daily Papers feed unavailable."])
+        sections.extend(["HF Daily Papers", "Daily Papers feed unavailable."])
         failed = True
     return "\n\n".join(sections), failed
 
@@ -268,7 +269,7 @@ BRIEFING_HEADINGS = {
     "Investors on X": "💬",
     "Business leaders on X": "🏢",
     "AI scientists on X": "🔬",
-    "AI research": "🔬",
+    "HF Daily Papers": "🤗",
     "Tech news": "💻",
     "GeekNews": "📰",
     "Hacker News": "🟠",
@@ -301,7 +302,10 @@ def telegram_briefing_part(text: str, *, compact: bool = False) -> str:
             if host:
                 if host in ("x.com", "www.x.com") and index == 1 and " · @" in lines[0]:
                     lines[index] = escape(post_excerpt(WEB_LINK.sub("[link]", block.splitlines()[index])))
-                lines[index] = f'<a href="{escape(url, quote=True)}">{lines[index] or "Open source"}</a>'
+                number = re.match(r"\d+\. ", lines[index])
+                prefix = number[0] if number else ""
+                title = lines[index][len(prefix):] or "Open source"
+                lines[index] = f'{prefix}<a href="{escape(url, quote=True)}">{title}</a>'
                 if host in ("x.com", "www.x.com") and index == 1 and " · @" in lines[0]:
                     name, _, details = lines[0].partition(" · ")
                     lines[0] = f"<b>{name}</b>"
@@ -339,6 +343,8 @@ def compact_briefing(text: str) -> str:
         if not block.strip():
             continue
         heading = block.partition(" · ")[0]
+        if block == "AI research":
+            heading = "HF Daily Papers"
         if "\n" not in block and heading in BRIEFING_HEADINGS:
             section = heading
             sections.setdefault(section, [])
@@ -347,6 +353,9 @@ def compact_briefing(text: str) -> str:
             continue
         lines = block.splitlines()
         if len(lines) > 1 and WEB_LINK.fullmatch(lines[-1]):
+            if section == "HF Daily Papers" and not re.match(r"\d+\. ", lines[0]):
+                index = len(sections[section]) + 1
+                lines[0] = f"{index}. {lines[0]}"
             if section == "Sparse sources":
                 if len(lines) == 2:
                     old_label, separator, title = lines[0].partition(" · ")
@@ -388,7 +397,7 @@ def compact_briefing(text: str) -> str:
         omitted += len(releases) + len(x_posts) - len(commentary)
 
     priority = ("Daily briefing", "Reset announcements", "Market calendar", "Markets",
-                "AI research", "Hacker News", "GeekNews", "Sparse sources", "Naver Blog",
+                "HF Daily Papers", "Hacker News", "GeekNews", "Sparse sources", "Naver Blog",
                 "CoinDesk", "Policy & X", "Tech news")
     kept = {}
     remaining = 3780
@@ -405,7 +414,7 @@ def compact_briefing(text: str) -> str:
                 omitted += 1
         if heading and name in kept:
             kept[name].insert(0, heading)
-    order = ("Daily briefing", "Markets", "Policy & X", "AI research", "Hacker News", "GeekNews", "CoinDesk", "Sparse sources", "Naver Blog",
+    order = ("Daily briefing", "Markets", "Policy & X", "HF Daily Papers", "Hacker News", "GeekNews", "CoinDesk", "Sparse sources", "Naver Blog",
              "Reset announcements", "Market calendar", "Tech news")
     result = "\n\n".join("\n".join(kept[name]) for name in order if name in kept)
     if omitted:
