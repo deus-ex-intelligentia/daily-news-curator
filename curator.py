@@ -1,0 +1,380 @@
+"""Daily news digest. Preview with: python curator.py --dry-run."""
+
+import argparse
+import fcntl
+import json
+import logging
+import os
+import re
+import sys
+import time
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass
+from datetime import date, datetime, time as clock_time, timedelta
+from pathlib import Path
+from urllib.parse import urljoin
+
+import requests
+import yaml
+from briefing_html import briefing_url, render_briefing
+from market_events import calendar_reminders
+from bs4 import BeautifulSoup
+from dotenv import load_dotenv
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+from markets import market_briefing
+from resets import KST, PROFILE, recent_resets
+from updates import briefing_updates
+
+ROOT = Path(__file__).resolve().parent
+LOG = logging.getLogger("curator")
+HADA = "https://news.hada.io/"
+HADA_FEED = "https://feeds.feedburner.com/geeknews-feed"
+
+
+@dataclass
+class Story:
+    title: str
+    url: str
+    summary: str = ""
+
+
+def soup(html: str) -> BeautifulSoup:
+    return BeautifulSoup(html, "html.parser")
+
+
+def clean(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def sentence(text: str) -> str:
+    """Extract one sentence; do not invent a summary when text is unavailable."""
+    text = clean(text)
+    if not text:
+        return "Summary unavailable from the source."
+    text = re.split(r"(?<=[.!?。！？])\s+", text, maxsplit=1)[0]
+    if len(text) > 350:
+        text = text[:347].rstrip() + "…"
+    return text
+
+
+class Web:
+    def __init__(self):
+        self.session = requests.Session()
+        self.session.headers["User-Agent"] = "DailyNewsCurator/1.0 (personal daily digest)"
+        # Only GET requests are retried; retrying a Telegram POST can duplicate a send.
+        retry = Retry(total=2, backoff_factor=1, status_forcelist=[429, 500, 502, 503, 504],
+                      allowed_methods=["GET"], respect_retry_after_header=False)
+        self.session.mount("https://", HTTPAdapter(max_retries=retry))
+
+    def get(self, url: str, **kwargs) -> requests.Response:
+        response = self.session.get(url, timeout=(10, 25), **kwargs)
+        response.raise_for_status()
+        return response
+
+    def html(self, url: str, **kwargs) -> str:
+        return self.get(url, **kwargs).content.decode("utf-8", errors="replace")
+
+
+def parse_hada(html: str, limit: int) -> list[Story]:
+    stories = []
+    for row in soup(html).select(".topic"):
+        link = row.select_one(".topictitle a")
+        desc = row.select_one(".topicdesc")
+        if link and link.get("href"):
+            stories.append(Story(clean(link.get_text(" ")), urljoin(HADA, link["href"]),
+                                 sentence(desc.get_text(" ")) if desc else ""))
+    if not stories:
+        raise ValueError("GeekNews front-page structure was not recognized")
+    return stories[:limit]
+
+
+def parse_hada_feed(xml: str, limit: int) -> list[Story]:
+    ns = {"a": "http://www.w3.org/2005/Atom"}
+    root = ET.fromstring(xml)
+    stories = []
+    for entry in root.findall("a:entry", ns):
+        link = entry.find("a:link[@rel='alternate']", ns)
+        title = entry.findtext("a:title", "", ns)
+        content = entry.findtext("a:content", "", ns)
+        if link is not None and title:
+            doc = soup(content)
+            first = doc.select_one("li, p")
+            stories.append(Story(clean(title), link.attrib["href"],
+                                 sentence((first or doc).get_text(" "))))
+    if not stories:
+        raise ValueError("GeekNews Atom feed had no recognizable entries")
+    return stories[:limit]
+
+
+def geeknews(web: Web, limit: int) -> tuple[list[Story], str]:
+    try:
+        return parse_hada(web.html(HADA), limit), ""
+    except (requests.RequestException, ValueError):
+        LOG.warning("GeekNews front page unavailable; using its latest-posts feed")
+        return parse_hada_feed(web.html(HADA_FEED), limit), "Latest RSS posts; front-page trending order unavailable."
+
+
+def hackernews(web: Web, limit: int, *, latest: bool = False) -> list[Story]:
+    base = "https://hacker-news.firebaseio.com/v0/"
+    ids = web.get(base + ("newstories.json" if latest else "topstories.json")).json()
+    stories = []
+    for item_id in ids:
+        item = web.get(f"{base}item/{item_id}.json").json()
+        if not item or item.get("deleted") or item.get("dead") or item.get("type") != "story":
+            continue
+        stories.append(Story(item["title"], item.get("url") or
+                             f"https://news.ycombinator.com/item?id={item_id}",
+                             sentence(soup(item["text"]).get_text(" ")) if item.get("text") else ""))
+        if len(stories) == limit:
+            break
+    if not stories:
+        raise ValueError("Hacker News returned no stories")
+    return stories
+
+
+def article_summary(web: Web, url: str) -> str:
+    try:
+        doc = soup(web.html(url))
+        for selector in ['meta[property="og:description"]', 'meta[name="description"]']:
+            meta = doc.select_one(selector)
+            if meta and clean(meta.get("content", "")):
+                return sentence(meta["content"])
+        for tag in doc.select("script, style, nav, header, footer, aside"):
+            tag.decompose()
+        for paragraph in doc.select("article p, main p"):
+            text = clean(paragraph.get_text(" "))
+            if len(text) >= 60:
+                return sentence(text)
+    except requests.RequestException:
+        LOG.warning("An article could not be fetched for its summary")
+    return "Summary unavailable from the source."
+
+
+def build_digest(web: Web, now: datetime, limit: int) -> tuple[str, bool]:
+    today = now.date()
+    sections = [f"Daily briefing · {today.isoformat()} · KST"]
+    markets, failed = market_briefing(web, ROOT / "assets.yaml")
+    if markets:
+        sections.append(markets)
+    updates, updates_failed = briefing_updates(web, ROOT / "sources.yaml", now)
+    if updates:
+        sections.append(updates)
+    failed |= updates_failed
+    sections.append("Tech news · source excerpts in their original language")
+    for name, fetch in [
+        ("GeekNews", lambda: geeknews(web, limit)),
+        ("Hacker News", lambda: (hackernews(web, limit), "")),
+    ]:
+        sections.append(name)
+        try:
+            stories, note = fetch()
+            if note:
+                sections.append(note)
+            for index, story in enumerate(stories, 1):
+                summary = story.summary or article_summary(web, story.url)
+                sections.append(f"{index}. {clean(story.title)}\n{summary}\n{story.url}")
+        except (requests.RequestException, ValueError, KeyError, TypeError, ET.ParseError):
+            # Avoid logging request URLs, which could include credentials in other APIs.
+            LOG.error("%s collection failed", name)
+            sections.append("Source unavailable; this is a partial digest.")
+            failed = True
+    try:
+        posts = recent_resets(web.html(PROFILE), now)
+        if posts:
+            sections.append("Reset announcements · past 24 hours")
+            sections.extend(post.message() for post in posts)
+    except (requests.RequestException, ValueError):
+        LOG.error("Teapawt collection failed")
+        sections.append("Reset announcements unavailable from Teapawt. This is a partial digest.")
+        failed = True
+    return "\n\n".join(sections), failed
+
+
+def chunks(text: str, limit: int = 3800) -> list[str]:
+    """Keep entries and their links together when they fit the UTF-16 limit."""
+    result, current, units = [], [], 0
+    for entry in re.split(r"(?<=\n\n)", text):
+        width = len(entry.encode("utf-16-le")) // 2
+        if current and units + width > limit:
+            result.append("".join(current))
+            current, units = [], 0
+        for char in entry:
+            size = 2 if ord(char) > 0xFFFF else 1
+            if units + size > limit:
+                result.append("".join(current))
+                current, units = [], 0
+            current.append(char)
+            units += size
+    if current:
+        result.append("".join(current))
+    return result
+
+
+def telegram(token: str, method: str, payload: dict) -> dict:
+    try:
+        response = requests.post(f"https://api.telegram.org/bot{token}/{method}",
+                                 json=payload, timeout=(10, 30))
+        if response.status_code == 429:
+            raise RuntimeError("Telegram rate limit reached; retry this job later")
+        response.raise_for_status()
+        data = response.json()
+        if not data.get("ok"):
+            raise RuntimeError("Telegram rejected the request; check bot access and chat ID")
+        return data["result"]
+    except (requests.RequestException, ValueError):
+        raise RuntimeError("Telegram request failed; check credentials, chat ID, and network") from None
+
+
+def save_state(path: Path, state: dict):
+    temporary = path.with_suffix(".tmp")
+    temporary.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+    temporary.replace(path)
+
+
+def check_resets(web: Web, now: datetime, state_path: Path, token: str, chat_id: str,
+                 dry_run: bool) -> int:
+    try:
+        posts = recent_resets(web.html(PROFILE), now)
+    except (requests.RequestException, ValueError):
+        LOG.error("Could not check @thsottiaux on Teapawt.")
+        return 1
+    if dry_run:
+        print("\n\n".join(post.message() for post in posts) or "No matching posts in the past 24 hours.")
+        return 0
+    state = {"chat_id": chat_id, "sent": {}}
+    if state_path.exists():
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        if state["chat_id"] != chat_id:
+            raise RuntimeError("Reset alerts are configured for another chat. Check TELEGRAM_CHAT_ID.")
+    # Keep IDs even when a post temporarily disappears from the mirror.
+    cutoff = (now - timedelta(hours=24)).timestamp()
+    state["sent"] = {key: ts for key, ts in state["sent"].items() if ts > cutoff}
+    for post in posts:
+        if post.post_id in state["sent"]:
+            continue
+        telegram(token, "sendMessage", {"chat_id": chat_id, "text": post.message(),
+                 "link_preview_options": {"is_disabled": True}})
+        state["sent"][post.post_id] = post.published.timestamp()
+        save_state(state_path, state)
+        time.sleep(1)
+    return 0
+
+
+def main() -> int:
+    load_dotenv(ROOT / ".env")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dry-run", action="store_true", help="Print only; no Telegram or delivery state")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--markets-only", action="store_true", help="Preview the watchlist without sending")
+    mode.add_argument("--updates-only", action="store_true", help="Preview X posts and policy releases without sending")
+    mode.add_argument("--check-resets", action="store_true", help="Check only @thsottiaux reset alerts")
+    mode.add_argument("--check-calendar", action="store_true", help="Check upcoming market events")
+    mode.add_argument("--publish-html", action="store_true", help="Save the HTML briefing and send its link")
+    mode.add_argument("--chat-id", action="store_true", help="Read chat IDs after you message the bot")
+    parser.add_argument("--date", type=date.fromisoformat, help="KST digest date, for dry runs only")
+    args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    if args.date and not (args.dry_run or args.updates_only):
+        parser.error("--date requires --dry-run or --updates-only")
+    preview_hour = 9 if args.publish_html else 8
+    now = datetime.combine(args.date, clock_time(preview_hour), KST) if args.date else datetime.now(KST)
+    if args.updates_only:
+        updates, failed = briefing_updates(Web(), ROOT / "sources.yaml", now)
+        print(updates or "No matching X posts or policy releases in the past 24 hours.")
+        return int(failed)
+    if args.markets_only:
+        briefing, failed = market_briefing(Web(), ROOT / "assets.yaml")
+        print(briefing or "Market briefing disabled in assets.yaml.")
+        return int(failed)
+    token, chat_id = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
+    if args.chat_id:
+        if not token:
+            raise RuntimeError("Set TELEGRAM_BOT_TOKEN in .env first")
+        updates = telegram(token, "getUpdates", {"timeout": 0, "allowed_updates": ["message"]})
+        ids = {str(update["message"]["chat"]["id"]) for update in updates if "message" in update}
+        print("Chat IDs: " + ", ".join(sorted(ids)) if ids else "No chats found. Send /start to your bot and try again.")
+        return 0
+    try:
+        limit = 5 if args.check_resets or args.check_calendar else int(os.getenv("TOP_N", "5"))
+    except ValueError:
+        raise RuntimeError("TOP_N must be an integer from 1 to 30") from None
+    if not 1 <= limit <= 30:
+        raise RuntimeError("TOP_N must be an integer from 1 to 30")
+    state_dir = ROOT / ".state"
+    alert_path = state_dir / "resets.json"
+    if args.check_calendar or args.publish_html:
+        try:
+            reminders = calendar_reminders(ROOT / "market-events.yaml", now.date())
+        except (ValueError, OSError, yaml.YAMLError):
+            raise RuntimeError("Check the dates and event entries in market-events.yaml") from None
+        if args.check_calendar and args.dry_run:
+            print(reminders or "No market events in the next three KST calendar days.")
+            return 0
+        if args.check_calendar and not reminders:
+            return 0
+    if args.check_resets and args.dry_run:
+        return check_resets(Web(), now, alert_path, "", "", True)
+    if args.dry_run:
+        digest, failed = build_digest(Web(), now, limit)
+        print(render_briefing(now.date(), digest, reminders) if args.publish_html else digest)
+        return int(failed)
+    if not token or not chat_id:
+        raise RuntimeError("Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in .env; see README.md")
+    state_dir.mkdir(exist_ok=True, mode=0o700)
+    job = "html" if args.publish_html else "calendar" if args.check_calendar else "run"
+    lock_name = "resets.lock" if args.check_resets else f"{job}.lock"
+    if args.publish_html:
+        report = ROOT / "briefings" / f"{now.date().isoformat()}.html"
+        try:
+            link = briefing_url(os.getenv("BRIEFING_BASE_URL", ""), report.name)
+        except ValueError:
+            raise RuntimeError("Set BRIEFING_BASE_URL to the HTTPS address of the briefing directory") from None
+    with (state_dir / lock_name).open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            LOG.info("Another instance of this job is already running")
+            return 0
+        if args.check_resets:
+            return check_resets(Web(), now, alert_path, token, chat_id, False)
+        prefix = f"{job}-" if job != "run" else ""
+        state_path = state_dir / f"{prefix}{now.date().isoformat()}.json"
+        if state_path.exists():
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        else:
+            digest, failed = (reminders, False) if args.check_calendar else build_digest(Web(), now, limit)
+            state = {"messages": chunks(digest), "sent": 0, "partial": failed, "chat_id": chat_id}
+            if args.publish_html:
+                report.parent.mkdir(exist_ok=True)
+                temporary = report.with_suffix(".tmp")
+                temporary.write_text(render_briefing(now.date(), digest, reminders), encoding="utf-8")
+                temporary.replace(report)
+                state["messages"] = [f"Daily briefing · {now.date()} · KST\n{link}"]
+            save_state(state_path, state)
+        if state["chat_id"] != chat_id:
+            raise RuntimeError("Today's saved digest belongs to another chat; check TELEGRAM_CHAT_ID")
+        if args.publish_html and not report.is_file():
+            raise RuntimeError("Today's saved HTML briefing is missing")
+        for index in range(state["sent"], len(state["messages"])):
+            telegram(token, "sendMessage", {"chat_id": chat_id, "text": state["messages"][index],
+                     "link_preview_options": {"is_disabled": True}})
+            state["sent"] = index + 1
+            save_state(state_path, state)
+            time.sleep(1)
+        LOG.info("Daily digest delivered (%s message parts)", state["sent"])
+        return int(state["partial"])
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except RuntimeError as error:
+        # RuntimeError messages above are controlled and contain no secrets.
+        LOG.error("%s", error)
+        sys.exit(1)
+    except (OSError, ValueError):
+        # Deliberately avoid exception repr/tracebacks that might expose bot URLs.
+        LOG.error("Job failed. Check configuration, network, and local state; see README.md.")
+        sys.exit(1)

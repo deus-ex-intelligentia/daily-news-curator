@@ -1,0 +1,25 @@
+# Public X handles without @. Only text written by the account is considered.
+# The market filter applies to investors, officials and business leaders.
+market_only: true
+posts_per_account: 2
+investors:
+  BillAckman: Bill Ackman
+  RayDalio: Ray Dalio
+  CathieDWood: Cathie Wood
+  TruthGundlach: Jeffrey Gundlach
+  LynAldenContact: Lyn Alden
+  elerianm: Mohamed El-Erian
+  # Other accounts checked, available by uncommenting either line:
+  # AswathDamodaran: Aswath Damodaran
+  # CliffordAsness: Cliff Asness
+officials:
+  SecScottBessent: Scott Bessent
+  realDonaldTrump: Donald Trump
+business_leaders:
+  elonmusk: Elon Musk
+ai_scientists:
+  demishassabis: Demis Hassabis
+  poteto: poteto
+  trq212: trq212
+# Official releases are collected separately from X, without a keyword filter on speeches.
+policy_feeds: [fed_speeches, fomc, treasury, ecb, boj]

@@ -1,0 +1,16 @@
+# Dates are calendar dates in Asia/Seoul. Update them when official schedules change.
+events:
+  - {date: 2027-01-08, name: US jobs report, source: &bls https://www.bls.gov/schedule/2027/home.htm}
+  - {date: 2027-01-13, name: US CPI, source: *bls}
+  - {date: 2027-01-28, name: FOMC decision and press conference, source: https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm}
+  - {date: 2027-02-05, name: US jobs report, source: *bls}
+  - {date: 2027-02-11, name: US CPI, source: *bls}
+  - {date: 2027-03-05, name: US jobs report, source: *bls}
+  - {date: 2027-03-10, name: US CPI, source: *bls}
+  # US market close falls on the following calendar day in Korea.
+  - {date: 2027-03-20, name: US triple witching (March 19 US session), source: &nyse https://beta.nyse.com/publicdocs/nyse/ICE_NYSE_2027_Yearly_Trading_Calendar.pdf}
+  - {date: 2027-06-18, name: US triple witching (June 17 US session), source: *nyse}
+  - {date: 2027-09-18, name: US triple witching (September 17 US session), source: *nyse}
+  - {date: 2027-12-18, name: US triple witching (December 17 US session), source: *nyse}
+  - {date: 2027-06-26, name: Russell reconstitution (June 25 US close), source: *nyse}
+  - {date: 2027-12-11, name: Russell reconstitution (December 10 US close), source: *nyse}

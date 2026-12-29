@@ -1,0 +1,13 @@
+# Example watchlist. Replace these entries with your own Yahoo Finance symbols.
+# Use assets: [] to omit the market briefing. Other periods: 1M, 1Y.
+periods: [1D, 1W, YTD]
+assets:
+  - {symbol: "^GSPC", name: S&P 500, unit: pts}
+  - {symbol: AAPL, name: Apple}
+  - {symbol: BTC-USD, name: Bitcoin}
+  - {symbol: ETH-USD, name: Ethereum}
+  - {symbol: "^TNX", name: US 10Y Treasury, type: yield}
+  - {symbol: "CL=F", name: WTI futures, unit: USD/bbl}
+  - {symbol: "GC=F", name: Gold futures, unit: USD/troy oz}
+  - {symbol: "KRW=X", name: USD/KRW}
+  - {symbol: "JPYKRW=X", name: JPY/KRW, unit: KRW per yen, decimals: 4}

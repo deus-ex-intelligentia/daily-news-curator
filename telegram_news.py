@@ -1,0 +1,141 @@
+"""Long-poll Telegram for private, on-demand news requests."""
+
+import fcntl
+import json
+import logging
+import os
+import time
+import xml.etree.ElementTree as ET
+from datetime import datetime
+from textwrap import shorten
+
+import requests
+import yaml
+
+import curator as c
+from resets import is_reset, Reset
+from teapawt import recent_posts
+from updates import FEEDS, GROUPS, policy_updates, sources
+
+BUTTON = "Latest news"
+LIMIT = 5
+LOG = logging.getLogger("telegram_news")
+
+
+def catalog():
+    config = sources(c.ROOT / "sources.yaml")
+    choices = {"geek": "GeekNews", "hn": "Hacker News"}
+    choices.update({f"feed:{key}": FEEDS[key][0] for key in config["policy_feeds"]})
+    for group in GROUPS:
+        for handle, name in config[group].items():
+            choices[f"x:{handle}"] = f"{name} (@{handle})"
+    choices["reset"] = "Tibo · Reset announcements"
+    choices["markets"] = "Market quotes"
+    choices["calendar"] = "Upcoming market events"
+    return choices
+
+
+def latest(web, key, now):
+    if key == "geek":
+        stories = c.parse_hada_feed(web.html(c.HADA_FEED), LIMIT)
+    elif key == "hn":
+        stories = c.hackernews(web, LIMIT, latest=True)
+    elif key == "markets":
+        text, _ = c.market_briefing(web, c.ROOT / "assets.yaml")
+        return text or "The market watchlist is disabled."
+    elif key == "calendar":
+        return c.calendar_reminders(c.ROOT / "market-events.yaml", now.date())
+    elif key.startswith("feed:"):
+        feed = key.partition(":")[2]
+        items = policy_updates(feed, web.html(FEEDS[feed][1]), now, window=None)
+        return "\n\n".join(f"{title}\n{url}" for _, title, url in sorted(items, reverse=True)[:LIMIT])
+    else:
+        handle = "thsottiaux" if key == "reset" else key.partition(":")[2]
+        posts = recent_posts(web.html(f"https://teapawt.org/{handle}"), handle, now,
+                             window=None, include_replies=key == "reset")
+        if key == "reset":
+            matches = [Reset(p.post_id, p.published, p.text) for p in posts if is_reset(p.text)]
+            return "\n\n".join(p.message() for p in reversed(matches[-LIMIT:]))
+        return "\n\n".join(
+            f"{p.published:%Y-%m-%d %H:%M} KST\n{shorten(p.text, width=400, placeholder='…')}\n"
+            f"https://x.com/{handle}/status/{p.post_id}" for p in reversed(posts[-LIMIT:]))
+    return "\n\n".join(
+        "\n".join(filter(None, (story.title, story.summary, story.url))) for story in stories
+    )
+
+
+def handle_update(token, chat_id, update):
+    def send(text, **extra):
+        c.telegram(token, "sendMessage", {"chat_id": chat_id, "text": text,
+                   "link_preview_options": {"is_disabled": True}, **extra})
+
+    callback = update.get("callback_query")
+    if callback:
+        if str(callback.get("from", {}).get("id")) != chat_id:
+            return
+        try:
+            c.telegram(token, "answerCallbackQuery", {"callback_query_id": callback["id"]})
+        except RuntimeError:
+            LOG.info("Could not acknowledge the button press. Processing the request.")
+        key = callback.get("data", "")
+        try:
+            choices = catalog()
+            if key not in choices:
+                send("This source changed. Tap Latest news to refresh the menu.")
+                return
+            title = choices[key]
+            text = latest(c.Web(), key, datetime.now(c.KST))
+        except (requests.RequestException, OSError, ValueError, KeyError, ET.ParseError, yaml.YAMLError):
+            send("That source is temporarily unavailable.")
+            return
+        for part in c.chunks(title + "\n\n" + (text or "No matching items available.")):
+            send(part)
+        return
+
+    message = update.get("message", {})
+    if str(message.get("chat", {}).get("id")) != chat_id:
+        return
+    text = message.get("text", "")
+    if text == "/start":
+        send("Tap Latest news to choose a source.", reply_markup={
+            "keyboard": [[{"text": BUTTON}]], "resize_keyboard": True, "is_persistent": True})
+    elif text in (BUTTON, "/latest"):
+        try:
+            choices = catalog()
+        except (OSError, ValueError, yaml.YAMLError):
+            send("The source list is temporarily unavailable.")
+            return
+        send("Choose a source for its latest items.", reply_markup={
+            "inline_keyboard": [[{"text": label, "callback_data": key}] for key, label in choices.items()]})
+
+
+def main():
+    c.load_dotenv(c.ROOT / ".env")
+    token, chat_id = os.getenv("TELEGRAM_BOT_TOKEN"), os.getenv("TELEGRAM_CHAT_ID", "")
+    if not token or not chat_id.isdecimal() or int(chat_id) <= 0:
+        raise SystemExit("Set the bot token and your private Telegram chat ID in .env.")
+    c.logging.basicConfig(level=c.logging.INFO)
+    state_dir = c.ROOT / ".state"
+    state_dir.mkdir(mode=0o700, exist_ok=True)
+    state_path = state_dir / "telegram-news.json"
+    with (state_dir / "telegram-news.lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise SystemExit("The Telegram news worker is already running.") from None
+        offset = json.loads(state_path.read_text())["offset"] if state_path.exists() else 0
+        while True:
+            try:
+                updates = c.telegram(token, "getUpdates", {"offset": offset, "timeout": 20,
+                                    "allowed_updates": ["message", "callback_query"]})
+                for update in updates:
+                    handle_update(token, chat_id, update)
+                    offset = update["update_id"] + 1
+                    c.save_state(state_path, {"offset": offset})
+            except RuntimeError:
+                LOG.warning("Telegram request failed. Retrying in 10 seconds.")
+                time.sleep(10)
+
+
+if __name__ == "__main__":
+    main()
