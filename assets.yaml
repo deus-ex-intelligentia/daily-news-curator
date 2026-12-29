@@ -3,6 +3,7 @@
 periods: [1D, 1W, YTD]
 assets:
   - {symbol: "^GSPC", name: S&P 500, unit: pts}
+  - {symbol: "^VIX", name: VIX, unit: pts}
   - {symbol: AAPL, name: Apple}
   - {symbol: CRCL, name: CRCL}
   - {symbol: IREN, name: IREN}

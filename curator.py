@@ -31,7 +31,7 @@ from naver_blog import FEED as NAVER_BLOG_FEED, rss_yesterday_titles, yesterday_
 from resets import KST, PROFILE, recent_resets
 from subscribers import subscriber_ids
 from teapawt import post_excerpt
-from updates import briefing_updates
+from updates import GROUPS, briefing_updates
 
 ROOT = Path(__file__).resolve().parent
 LOG = logging.getLogger("curator")
@@ -183,6 +183,8 @@ def build_digest(web: Web, now: datetime, limit: int) -> tuple[str, bool]:
         ("메르", lambda: yesterday_titles(web.html(NAVER_BLOG_FEED), now)),
         ("Ethan Cho", lambda: rss_yesterday_titles(
             web.html("https://ethancho12.substack.com/feed"), now, {"ethancho12.substack.com"})),
+        ("Terence Tao", lambda: rss_yesterday_titles(
+            web.html("https://mathstodon.xyz/@tao.rss"), now, {"mathstodon.xyz"}, description_excerpt=True)),
     ]:
         try:
             sparse.extend(f"{label}\n{title}\n{url}" for title, url in collect())
@@ -268,6 +270,7 @@ BRIEFING_HEADINGS = {
     "Policymakers on X": "🎙️",
     "Investors on X": "💬",
     "Business leaders on X": "🏢",
+    "Science and technology on X": "🔬",
     "AI scientists on X": "🔬",
     "HF Daily Papers": "🤗",
     "Tech news": "💻",
@@ -336,8 +339,7 @@ def compact_briefing(text: str) -> str:
     """Keep the important sections and fit a single Telegram message."""
     sections = {}
     section = "Daily briefing"
-    policy = {"Official releases", "Policymakers on X", "Investors on X",
-              "Business leaders on X", "AI scientists on X"}
+    x_sections = set(GROUPS.values())
     omitted = 0
     for block in text.split("\n\n"):
         if not block.strip():
@@ -389,7 +391,7 @@ def compact_briefing(text: str) -> str:
     releases = sections.pop("Official releases", [])
     x_posts = []
     for group in tuple(sections):
-        if group in policy:
+        if group in x_sections:
             x_posts.extend(sections.pop(group))
     commentary = releases[:3] + x_posts[:3]
     if commentary:

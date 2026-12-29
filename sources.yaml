@@ -9,17 +9,43 @@ investors:
   TruthGundlach: Jeffrey Gundlach
   LynAldenContact: Lyn Alden
   elerianm: Mohamed El-Erian
+  DefiIgnas: Ignas
   # Other accounts checked, available by uncommenting either line:
   # AswathDamodaran: Aswath Damodaran
   # CliffordAsness: Cliff Asness
 officials:
   SecScottBessent: Scott Bessent
   realDonaldTrump: Donald Trump
+  BISgov: US Bureau of Industry and Security
+  USTradeRep: US Trade Representative
+  SECGov: US Securities and Exchange Commission
 business_leaders:
   elonmusk: Elon Musk
+  finkd: Mark Zuckerberg
+  sama: Sam Altman
+  PalantirTech: Palantir
+  sundarpichai: Sundar Pichai
+  DarioAmodei: Dario Amodei
+science_and_technology:
+  QuantaMagazine: Quanta Magazine
+  VitalikButerin: Vitalik Buterin
+  IREN_ltd: IREN
+  CoreWeave: CoreWeave
+  CrusoeAI: Crusoe
+  nebiusai: Nebius
+  LambdaAPI: Lambda
+  deepseek_ai: DeepSeek
+  Kimi_Moonshot: Kimi (Moonshot AI)
+  Alibaba_Qwen: Qwen
+  Zai_org: Z.ai
 ai_scientists:
   demishassabis: Demis Hassabis
   poteto: lauren
   trq212: Thariq
+  hwchung27: Hyung Won Chung
+  _jasonwei: Jason Wei
+  ylcunt: Yann LeCun
+  AndrewYNg: Andrew Ng
+  geoffreyhinton: Geoffrey Hinton
 # Official releases are collected separately from X, without a keyword filter on speeches.
 policy_feeds: [fed_speeches, fomc, treasury, ecb, boj]

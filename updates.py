@@ -19,6 +19,7 @@ GROUPS = {
     "officials": "Policymakers on X",
     "investors": "Investors on X",
     "business_leaders": "Business leaders on X",
+    "science_and_technology": "Science and technology on X",
     "ai_scientists": "AI scientists on X",
 }
 FEEDS = {
@@ -152,7 +153,7 @@ def briefing_updates(web, path: Path, now: datetime, *, x_limit: int | None = No
             except ERRORS:
                 failures.append(f"@{handle}")
                 continue
-            if config["market_only"] and group != "ai_scientists":
+            if config["market_only"] and group not in ("ai_scientists", "science_and_technology"):
                 posts = [post for post in posts if market_related(post.text)]
             for post in posts[-config["posts_per_account"]:]:
                 excerpt = post_excerpt(post.text)
