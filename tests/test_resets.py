@@ -39,7 +39,7 @@ class ResetDigestTests(unittest.TestCase):
 
     def test_digest_includes_reset_recap_and_both_news_sources(self):
         web = Mock()
-        web.html.side_effect = ["<rss><channel/></rss>"] * 3 + [post()]
+        web.html.side_effect = ["<rss><channel/></rss>"] * 3 + [post(), "<rss><channel/></rss>"]
         web.get.return_value.json.return_value = []
         with patch.object(c, "geeknews", return_value=([c.Story("GN", "url", "Fact.")], "")), \
              patch.object(c, "hackernews", return_value=[c.Story("HN", "url", "Fact.")]):

@@ -31,6 +31,7 @@ from daily_papers import daily_paper_headlines
 from naver_blog import FEED as NAVER_BLOG_FEED, rss_yesterday_titles, yesterday_titles
 from resets import KST, PROFILE, recent_resets
 from scheduler import briefing_time
+from security_news import FEED as SECURITY_FEED, security_headlines
 from subscribers import subscriber_ids
 from teapawt import post_excerpt
 from updates import GROUPS, briefing_updates
@@ -241,6 +242,15 @@ def build_digest(web: Web, now: datetime, limit: int) -> tuple[str, bool]:
         LOG.warning("Hugging Face Daily Papers feed unavailable.")
         sections.extend(["HF Daily Papers", "Daily Papers feed unavailable."])
         failed = True
+    try:
+        security = security_headlines(web.html(SECURITY_FEED), now)
+        if security:
+            sections.extend(["AI & Tech Security", *(f"{index}. {title}\n{url}"
+                                                     for index, (title, url) in enumerate(security, 1))])
+    except (requests.RequestException, ET.ParseError, ValueError):
+        LOG.warning("The Hacker News security feed unavailable.")
+        sections.extend(["AI & Tech Security", "Security feed unavailable."])
+        failed = True
     return "\n\n".join(sections), failed
 
 
@@ -275,6 +285,7 @@ BRIEFING_HEADINGS = {
     "Science and technology on X": "🔬",
     "AI scientists on X": "🔬",
     "HF Daily Papers": "🤗",
+    "AI & Tech Security": "🔐",
     "Tech news": "💻",
     "GeekNews": "📰",
     "Hacker News": "🟠",
@@ -417,7 +428,7 @@ def compact_briefing(text: str) -> str:
         omitted += len(releases) + len(x_posts) - len(commentary)
 
     priority = ("Daily briefing", "Reset announcements", "Market calendar", "Markets",
-                "HF Daily Papers", "Hacker News", "GeekNews", "Sparse sources", "Naver Blog",
+                "AI & Tech Security", "HF Daily Papers", "Hacker News", "GeekNews", "Sparse sources", "Naver Blog",
                 "CoinDesk", "Policy & X", "Tech news")
     kept = {}
     remaining = 3780
@@ -434,7 +445,7 @@ def compact_briefing(text: str) -> str:
                 omitted += 1
         if heading and name in kept:
             kept[name].insert(0, heading)
-    order = ("Daily briefing", "Markets", "Policy & X", "HF Daily Papers", "Hacker News", "GeekNews", "CoinDesk", "Sparse sources", "Naver Blog",
+    order = ("Daily briefing", "Markets", "Policy & X", "HF Daily Papers", "AI & Tech Security", "Hacker News", "GeekNews", "CoinDesk", "Sparse sources", "Naver Blog",
              "Reset announcements", "Market calendar", "Tech news")
     result = "\n\n".join("\n".join(kept[name]) for name in order if name in kept)
     if omitted:
