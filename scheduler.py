@@ -24,7 +24,7 @@ def scheduled_jobs(now, daily_time):
     day, hour, minute = now.date(), now.hour, now.minute
     jobs = {
         "X alerts": ((day, hour, minute // 5), ["x_alerts.py"]),
-        "Tibo reset alerts": ((day, hour // 4), ["curator.py", "--check-resets"]),
+        "Tibo reset alerts": ((day, hour), ["curator.py", "--check-resets"]),
     }
     if (hour, minute) == (daily_time.hour, daily_time.minute):
         jobs["Daily briefing"] = (day, ["curator.py"])

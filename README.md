@@ -123,12 +123,12 @@ For a UTC server, use this entry in place of an older morning HTML or calendar e
 0 0 * * * /bin/sh "/absolute/path/daily-news-curator/scripts/run-daily.sh" >> "/absolute/path/daily-news-curator/cron.log" 2>&1
 ```
 
-## Optional reset alerts every four hours
+## Optional hourly reset alerts
 
-After setting up Telegram, use this separate cron entry to check for new posts between briefings. Replace any older 15-minute entry for the reset job. The worker sends qualifying alerts as soon as it detects them. A post can take up to four hours to reach a scheduled check, plus any mirror delay.
+If you use cron for scheduling, use this entry for the reset job. The worker sends qualifying alerts as soon as it detects them. A post can take up to an hour to reach a scheduled check, plus any mirror delay.
 
 ```cron
-0 */4 * * * /bin/sh "/absolute/path/daily-news-curator/scripts/run-daily.sh" --check-resets >> "/absolute/path/daily-news-curator/resets.log" 2>&1
+0 * * * * /bin/sh "/absolute/path/daily-news-curator/scripts/run-daily.sh" --check-resets >> "/absolute/path/daily-news-curator/resets.log" 2>&1
 ```
 
 - The first check sends matches from the past 24 hours. Later checks skip confirmed post IDs stored in `.state/resets.json`. The morning digest still recaps any matches independently. No X API key is needed.
@@ -264,7 +264,7 @@ The five-minute schedule works in either UTC or KST.
 ## Run everything with one systemd service
 
 Add `--schedule` to the existing Telegram worker's `ExecStart` line. That
-enables the 09:00 KST Telegram briefing, Tibo reset checks every four hours,
+enables the 09:00 KST Telegram briefing by default, hourly Tibo reset checks,
 and the X watchlist checks every five minutes. The alert jobs also check
 once at service startup. The service needs to be running at 09:00 KST
 for the scheduled briefing.
