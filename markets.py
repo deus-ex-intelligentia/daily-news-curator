@@ -150,7 +150,7 @@ def asset_line(web, asset: Asset, periods: list[str]) -> tuple[str, bool]:
     return header + "\n" + "  ·  ".join(changes), partial
 
 
-def market_briefing(web, path: Path) -> tuple[str, bool]:
+def market_briefing(web, path: Path, *, quote_errors=None) -> tuple[str, bool]:
     try:
         periods, assets = load_watchlist(path)
     except (OSError, ValueError, yaml.YAMLError):
@@ -167,13 +167,17 @@ def market_briefing(web, path: Path) -> tuple[str, bool]:
             lines.append(line)
         except ERRORS as error:
             reason = type(error).__name__
+            status = None
             if isinstance(error, requests.HTTPError) and error.response is not None:
-                reason = f"HTTP {error.response.status_code}"
+                status = error.response.status_code
+                reason = f"HTTP {status}"
             elif isinstance(error, ValueError) and str(error) in (
                     "Yahoo Finance returned no chart data", "Unexpected quote symbol",
                     "No usable prices", "Missing quote"):
                 reason = str(error)
             LOG.warning("Quote unavailable for %s (%s)", asset.symbol, reason)
+            if quote_errors is not None:
+                quote_errors.append({"symbol": asset.symbol, "reason": reason, "http_status": status})
             lines.append(f"{asset.name} · quote unavailable")
             failed = True
     if failed:

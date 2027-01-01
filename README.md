@@ -95,6 +95,10 @@ The official section uses institutional websites and gives the original headline
 
 ## Daily Telegram briefing at 09:00 KST
 
+If USD/KRW fails while generating a new Telegram briefing, the bot saves a
+diagnostic file at `.state/usd-krw-error-YYYY-MM-DD.json` and logs its path.
+The report includes the failure type and HTTP status when available.
+
 To test formatting changes on Telegram, run `sh scripts/run-daily.sh --resend`.
 Each invocation sends a test copy to all current subscribers, including anyone
 who already received today's briefing. It reapplies the current formatting to

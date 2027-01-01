@@ -171,10 +171,10 @@ def article_summary(web: Web, url: str) -> str:
     return "Summary unavailable from the source."
 
 
-def build_digest(web: Web, now: datetime, limit: int) -> tuple[str, bool]:
+def build_digest(web: Web, now: datetime, limit: int, *, quote_errors=None) -> tuple[str, bool]:
     today = now.date()
     sections = [f"Daily briefing · {today.isoformat()} · KST"]
-    markets, failed = market_briefing(web, ROOT / "assets.yaml")
+    markets, failed = market_briefing(web, ROOT / "assets.yaml", quote_errors=quote_errors)
     if markets:
         sections.append(markets)
     updates, updates_failed = briefing_updates(web, ROOT / "sources.yaml", now, x_limit=3)
@@ -654,7 +654,27 @@ def main() -> int:
         if state_path.exists():
             state = json.loads(state_path.read_text(encoding="utf-8"))
         else:
-            digest, failed = (reminders, False) if args.check_calendar else build_digest(Web(), now, limit)
+            if args.check_calendar:
+                digest, failed = reminders, False
+            else:
+                quote_errors = []
+                digest, failed = build_digest(Web(), now, limit, quote_errors=quote_errors)
+                usd_krw_error = next((error for error in quote_errors if error["symbol"] == "KRW=X"), None)
+                if usd_krw_error and not args.publish_html:
+                    report_path = state_dir / f"usd-krw-error-{now.date()}.json"
+                    try:
+                        save_state(report_path, {
+                            "briefing_date_kst": now.date().isoformat(),
+                            "recorded_at_kst": datetime.now(KST).isoformat(),
+                            "provider": "Yahoo Finance",
+                            "pair": "USD/KRW",
+                            "request": {"range": "2y", "interval": "1d"},
+                            **usd_krw_error,
+                        })
+                    except OSError:
+                        LOG.warning("Could not write the USD/KRW diagnostic report.")
+                    else:
+                        LOG.info("USD/KRW diagnostic saved to %s", report_path)
             state = {"messages": chunks(digest), "sent": 0, "partial": failed, "chat_id": chat_id}
             if args.publish_html:
                 report.parent.mkdir(exist_ok=True)
