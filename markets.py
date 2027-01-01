@@ -59,7 +59,10 @@ def load_watchlist(path: Path) -> tuple[list[str], list[Asset]]:
 
 def chart(web, symbol: str, interval: str, span: str) -> tuple[dict, list[tuple[int, float]]]:
     data = web.get(CHART + quote(symbol, safe=""), params={"range": span, "interval": interval}).json()
-    result = data["chart"]["result"][0]
+    results = data["chart"]["result"]
+    if not results:
+        raise ValueError("Yahoo Finance returned no chart data")
+    result = results[0]
     meta = result["meta"]
     if not isinstance(meta, dict) or str(meta["symbol"]).upper() != symbol.upper():
         raise ValueError("Unexpected quote symbol")
@@ -162,8 +165,15 @@ def market_briefing(web, path: Path) -> tuple[str, bool]:
             line, partial = asset_line(web, asset, periods)
             failed |= partial
             lines.append(line)
-        except ERRORS:
-            LOG.warning("Quote unavailable for %s", asset.symbol)
+        except ERRORS as error:
+            reason = type(error).__name__
+            if isinstance(error, requests.HTTPError) and error.response is not None:
+                reason = f"HTTP {error.response.status_code}"
+            elif isinstance(error, ValueError) and str(error) in (
+                    "Yahoo Finance returned no chart data", "Unexpected quote symbol",
+                    "No usable prices", "Missing quote"):
+                reason = str(error)
+            LOG.warning("Quote unavailable for %s (%s)", asset.symbol, reason)
             lines.append(f"{asset.name} · quote unavailable")
             failed = True
     if failed:
