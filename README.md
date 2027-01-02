@@ -302,3 +302,8 @@ The snapshot shows 14 series with observation dates. It covers semiconductor
 equities and production, four Ornn GPU prices, six Ornn token prices, Henry Hub
 natural gas, and the New York Fed supply chain index. A failed feed is marked
 unavailable while other values can still appear.
+
+Set `X_ALERT_INTERVAL_MINUTES=15` in `.env` and restart the systemd worker to
+check the X alert watchlist every 15 minutes. The default is five minutes, and
+the alert job still checks once at startup. The briefing and Tibo schedules
+are independent of this setting.

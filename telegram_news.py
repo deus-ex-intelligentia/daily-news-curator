@@ -17,7 +17,7 @@ import yaml
 
 import curator as c
 from industry_indices import industry_report
-from scheduler import briefing_time, run_scheduler
+from scheduler import briefing_time, run_scheduler, x_alert_interval
 from coindesk import latest as latest_coindesk
 from subscribers import set_subscription, subscriber_ids
 from resets import is_reset, Reset
@@ -201,6 +201,7 @@ def main():
     if args.schedule:
         try:
             daily_time = briefing_time()
+            interval = x_alert_interval()
         except ValueError as error:
             raise SystemExit(str(error)) from None
     c.logging.basicConfig(level=c.logging.INFO)
@@ -216,7 +217,8 @@ def main():
         subscriber_ids(subscriptions)
         if args.schedule:
             LOG.info("Daily briefing scheduled at %s KST.", daily_time.strftime("%H:%M"))
-            Thread(target=run_scheduler, args=(c.ROOT, daily_time), daemon=True).start()
+            LOG.info("X alert checks scheduled every %d minute(s).", interval)
+            Thread(target=run_scheduler, args=(c.ROOT, daily_time, interval), daemon=True).start()
         offset = json.loads(state_path.read_text())["offset"] if state_path.exists() else 0
         while True:
             try:
