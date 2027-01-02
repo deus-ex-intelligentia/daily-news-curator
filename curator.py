@@ -354,11 +354,16 @@ def compact_briefing(text: str) -> str:
     """Keep the important sections and fit a single Telegram message."""
     sections = {}
     fx_quotes = {}
+    update_notice = ""
     section = "Daily briefing"
     x_sections = set(GROUPS.values())
     omitted = 0
     for block in text.split("\n\n"):
         if not block.strip():
+            continue
+        if block.startswith("Updates unavailable from "):
+            sources = block.removeprefix("Updates unavailable from ").rstrip(".").split(", ")
+            update_notice = f"{len(sources)} update sources unavailable. See server logs for details."
             continue
         heading = block.partition(" · ")[0]
         if block == "AI research":
@@ -423,9 +428,11 @@ def compact_briefing(text: str) -> str:
         if group in x_sections:
             x_posts.extend(sections.pop(group))
     commentary = releases[:3] + x_posts[:3]
+    if update_notice:
+        commentary.append(update_notice)
     if commentary:
         sections["Policy & X"] = commentary
-        omitted += len(releases) + len(x_posts) - len(commentary)
+        omitted += max(0, len(releases) - 3) + max(0, len(x_posts) - 3)
 
     priority = ("Daily briefing", "Reset announcements", "Market calendar", "Markets",
                 "AI & Tech Security", "HF Daily Papers", "Hacker News", "GeekNews", "Sparse sources", "Naver Blog",
