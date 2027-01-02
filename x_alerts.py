@@ -100,8 +100,11 @@ def main():
                 if not check_account(web, token, directory, handle, labels.get(handle.lower(), handle), now):
                     LOG.warning("Some @%s alerts failed and will be retried.", handle)
                     failed = True
-            except (requests.RequestException, OSError, ValueError):
-                LOG.warning("Could not check @%s.", handle)
+            except (requests.RequestException, OSError, ValueError) as error:
+                reason = type(error).__name__
+                if isinstance(error, requests.HTTPError) and error.response is not None:
+                    reason = f"HTTP {error.response.status_code}"
+                LOG.warning("Could not check @%s (%s).", handle, reason)
                 failed = True
     return int(failed)
 
